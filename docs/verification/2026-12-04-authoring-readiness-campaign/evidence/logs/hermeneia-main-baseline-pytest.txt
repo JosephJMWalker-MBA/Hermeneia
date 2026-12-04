@@ -1,0 +1,305 @@
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+.................................................s...................... [ 17%]
+........................................................................ [ 19%]
+.....F.................................................................. [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+.............F............F............................................. [ 31%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+...........................................ss....s...................... [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+....................sss..........ssssssssssssss......................... [ 71%]
+........................................................................ [ 73%]
+........................x...x...x.......xx..x...x......FFF.............. [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................................................................ [ 93%]
+..............................................ss........................ [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+=================================== FAILURES ===================================
+________ test_scripted_ceiling_reproduces_and_reaches_generation_ready _________
+
+ceiling = ({'frozen_prompt': True, 'harness_sha256': '833ff7abafe262e6e2bf7c2704cd6cb6c3306a7614ece872793f04e3987d5d70', 'kind':..._id': 'L6-s1', ...}, ...], 'results_binding': '739943a3de1f18f9c445e96389217cfb0d680301e9303436916a432f42bc743b', ...})
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_scripted_ceiling_reproduc0')
+
+    def test_scripted_ceiling_reproduces_and_reaches_generation_ready(ceiling, tmp_path):
+        committed, grading = ceiling
+        rerun = live_eval.execute(tmp_path / "ceiling", live=False)
+>       assert [_stable(r) for r in rerun["records"]] == [_stable(r) for r in committed["records"]]
+E       AssertionError: assert [{'run_id': '...01, ...}, ...] == [{'run_id': '...01, ...}, ...]
+E         
+E         At index 1 diff: {'run_id': 'L2-s1', 'case_id': 'L2_argument_from_my_interpretations', 'sample': 1, 'http_status': 201, 'code': None, 'provider_failure': False, 'prompt_sha256': 'sha256:855de736fb75e8130011181f592de9ebe3e160cfcc066cc25942fdbb61b8cfcb', 'raw_output_sha256': 'sha256:d6ee291d516c8865f804f2dc3c508a56426f8cf60fcab64cf303d81c1c925f34', 'census': {'json': True, 'violations': [], 'tokens': [{'section': 1, 'field': 'observations', 'token': 'O1', 'class': 'valid'}, {'section': 1, 'field': 'interpretations', 'token': 'I2', 'class': 'valid'}, {'section': 2, 'field'...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+tests/test_blueprint_proposal_live_protocol.py:169: AssertionError
+----------------------------- Captured stdout call -----------------------------
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-sndzpj3s/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L1-s1: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-rxysrrs4/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L2-s1: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-2aga7lg5/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L3-s1: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-iktpevtl/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L4-s1: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-ss8310yl/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L5-s1: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-c4qurbdd/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+  Field v0.1: 42 terms, 55 observation-term pairs
+Compiled 4da905e2488f0f4a7ecc885672cd840ee113fbaece5ff7386f0a7dcc5cfee3ce.pdf: 6 observations → /tmp/p8-live-c4qurbdd/ws/4da905e2488f0f4a7ecc885672cd840ee113fbaece5ff7386f0a7dcc5cfee3ce.herm
+L6-s1: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-viz7_cxr/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L1-s2: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-iuh8z3fi/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L2-s2: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-4rt6gbz5/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L3-s2: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-5w4fpw1o/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L4-s2: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-a_laevnu/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L5-s2: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-h36f4qt3/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+  Field v0.1: 42 terms, 55 observation-term pairs
+Compiled 4da905e2488f0f4a7ecc885672cd840ee113fbaece5ff7386f0a7dcc5cfee3ce.pdf: 6 observations → /tmp/p8-live-h36f4qt3/ws/4da905e2488f0f4a7ecc885672cd840ee113fbaece5ff7386f0a7dcc5cfee3ce.herm
+L6-s2: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-p1pp53bd/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L1-s3: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-y4icxafh/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L2-s3: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-pzldt2as/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L3-s3: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-a9u4wof5/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L4-s3: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-m3jh0gc5/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+L5-s3: http 201 
+  Field v0.1: 23 terms, 29 observation-term pairs
+Compiled 187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.pdf: 6 observations → /tmp/p8-live-ddy_zum3/ws/187a92909ccd11c830e66f14d6d056803788238b44030b6efd85630b2906edb7.herm
+  Field v0.1: 42 terms, 55 observation-term pairs
+Compiled 4da905e2488f0f4a7ecc885672cd840ee113fbaece5ff7386f0a7dcc5cfee3ce.pdf: 6 observations → /tmp/p8-live-ddy_zum3/ws/4da905e2488f0f4a7ecc885672cd840ee113fbaece5ff7386f0a7dcc5cfee3ce.herm
+L6-s3: http 201 
+____ test_generate_stores_observation_source_role_in_generation_parameters _____
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_generate_stores_observati0')
+
+    def test_generate_stores_observation_source_role_in_generation_parameters(tmp_path):
+        """Proposals generated from non-primary observations must record observation_source_role.
+    
+        Uses the 'meta' participant (mapped to ollama-meta / llama3.2:3b). When
+        Ollama is unavailable the call raises a StagingError and the endpoint
+        returns 400 with the provider error — in that case we inspect the
+        generation_parameters directly via a stub inserted into the DB to verify
+        the corpus context was constructed correctly.
+    
+        Strategy: verify the corpus_context dict built by the endpoint carries the
+        right observation_role before the provider call, by patching generate_candidate_interpretation.
+        """
+        import unittest.mock as mock
+    
+        db = _make_db(tmp_path)
+        conn = sqlite3.connect(db)
+        conn.row_factory = sqlite3.Row
+        _insert_doc(conn, "a" * 64, "gatsby.pdf",   source_role="primary",    excluded=0)
+        _insert_doc(conn, "b" * 64, "essay_en.pdf", source_role="commentary", excluded=0)
+        _insert_obs(conn, "obs_b_1", "b" * 64, "The essay argues Gatsby symbolises capitalism.")
+        conn.commit(); conn.close()
+    
+        captured = {}
+    
+        def fake_generate(*, observation_text, perspective_label, provider, corpus_context=None, response_mode="interpretive"):
+            captured["corpus_context"] = corpus_context
+            return "Stub interpretation text.", "stub-prompt"
+    
+        with mock.patch(
+            "hermeneia.explorer.interpreter.generate_candidate_interpretation",
+            side_effect=fake_generate,
+        ), mock.patch(
+            "hermeneia.web.app.generate_candidate_interpretation",
+            side_effect=fake_generate,
+        ):
+            client = create_app(db_path=db).test_client()
+            resp = client.post("/api/e10/interpretations/generate",
+                json={"observation_id": "obs_b_1", "participants": ["meta"]},
+                content_type="application/json")
+    
+>       assert resp.status_code == 201, resp.data.decode()[:200]
+E       AssertionError: {"created_count":0,"error":"Selected participants could not run: Meta. No proposals were created.","unavailable_participants":[{"error":"ollama package required: pip install ollama","label":"Meta","pa
+E       assert 409 == 201
+E        +  where 409 = <WrapperTestResponse streamed [409 CONFLICT]>.status_code
+
+tests/test_corpus_scope_boundary.py:297: AssertionError
+________ test_non_primary_generate_prompt_contains_source_role_warning _________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_non_primary_generate_prom0')
+
+    def test_non_primary_generate_prompt_contains_source_role_warning(tmp_path):
+        import unittest.mock as mock
+        from hermeneia.explorer.interpreter import build_explorer_prompt
+    
+        db = _make_db(tmp_path)
+        conn = sqlite3.connect(db)
+        conn.row_factory = sqlite3.Row
+        _insert_doc(conn, "a" * 64, "gatsby.pdf", source_role="primary", excluded=0)
+        _insert_doc(conn, "b" * 64, "commentary.pdf", source_role="commentary", excluded=0)
+        _insert_obs(conn, "obs_b_1", "b" * 64, "Commentary observation.")
+        conn.commit(); conn.close()
+    
+        captured = {}
+    
+        def fake_generate(*, observation_text, perspective_label, provider, corpus_context=None, response_mode="interpretive"):
+            prompt = build_explorer_prompt(
+                observation_text,
+                perspective_label,
+                corpus_context,
+                response_mode,
+            )
+            captured["prompt"] = prompt
+            return "Stub interpretation text.", prompt
+    
+        with mock.patch("hermeneia.web.app.generate_candidate_interpretation", side_effect=fake_generate):
+            client = create_app(db_path=db).test_client()
+            resp = client.post(
+                "/api/e10/interpretations/generate",
+                json={"observation_id": "obs_b_1", "participants": ["meta"]},
+            )
+    
+>       assert resp.status_code == 201, resp.data.decode()[:200]
+E       AssertionError: {"created_count":0,"error":"Selected participants could not run: Meta. No proposals were created.","unavailable_participants":[{"error":"ollama package required: pip install ollama","label":"Meta","pa
+E       assert 409 == 201
+E        +  where 409 = <WrapperTestResponse streamed [409 CONFLICT]>.status_code
+
+tests/test_corpus_scope_boundary.py:662: AssertionError
+____ test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[legacy] ____
+
+isolated = PosixPath('/tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte0')
+mode = 'legacy'
+
+    @pytest.mark.parametrize("mode", ["legacy", "governed", "proposal"])
+    def test_the_legacy_prompt_is_byte_identical_to_the_golden_capture(isolated, mode):
+        _db, app = fixtures.golden_workspace(isolated, mode)
+        provider = FakeArchitect({"title": "T", "thesis": "Th", "sections": [{"claim": "C", "obs_refs": ["OBS-1"], "interp_refs": []}]})
+        with mock.patch("hermeneia.narrative.artist_providers.get_provider", return_value=provider):
+            response = app.test_client().post("/api/architect/generate", json={"directive": fixtures.GOLDEN_DIRECTIVE, "provider": "fake"})
+        assert response.status_code == 201, response.get_json()
+>       assert provider.prompts == [fixtures.GOLDEN_PROMPT.read_text()]
+E       AssertionError: assert ['You are the...   }\n  ]\n}'] == ['You are the...   }\n  ]\n}']
+E         
+E         At index 0 diff: 'You are the Hermeneia Architect. Your job is evidence-first research design, not thesis generation.\n\nRESEARCH DIRECTIVE:\nTrace the lines.\n\nCRITICAL INSTRUCTION — READ BEFORE PROCEEDING:\nDo NOT start from a thesis and find supporting evidence.\nStart from the evidence and let the structure emerge.\n\nSOURCE ROLE RULE:\nExcluded documents are absent from this prompt. If a line is labelled NON-PRIMARY,\npreserve that role in reasoning and do not treat commentary, reference, notes, or\nexploratory material as primary evidence.\n\nYour process must be...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+tests/test_r251_proposal_mode.py:134: AssertionError
+----------------------------- Captured stdout call -----------------------------
+  Field v0.1: 3 terms, 90 observation-term pairs
+Compiled b6dcf3bfb7bd4f1c5a27fb736a4c8fd700d32eeeb74b5da9b467c066fd4aaf81.pdf: 30 observations → /tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte0/ws/b6dcf3bfb7bd4f1c5a27fb736a4c8fd700d32eeeb74b5da9b467c066fd4aaf81.herm
+  Field v0.1: 4 terms, 165 observation-term pairs
+Compiled 60faf5eab14e21807b9ad6ce9c3d4f2a3a249fff856870df21217df7fab86010.pdf: 25 observations → /tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte0/ws/60faf5eab14e21807b9ad6ce9c3d4f2a3a249fff856870df21217df7fab86010.herm
+___ test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[governed] ___
+
+isolated = PosixPath('/tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte1')
+mode = 'governed'
+
+    @pytest.mark.parametrize("mode", ["legacy", "governed", "proposal"])
+    def test_the_legacy_prompt_is_byte_identical_to_the_golden_capture(isolated, mode):
+        _db, app = fixtures.golden_workspace(isolated, mode)
+        provider = FakeArchitect({"title": "T", "thesis": "Th", "sections": [{"claim": "C", "obs_refs": ["OBS-1"], "interp_refs": []}]})
+        with mock.patch("hermeneia.narrative.artist_providers.get_provider", return_value=provider):
+            response = app.test_client().post("/api/architect/generate", json={"directive": fixtures.GOLDEN_DIRECTIVE, "provider": "fake"})
+        assert response.status_code == 201, response.get_json()
+>       assert provider.prompts == [fixtures.GOLDEN_PROMPT.read_text()]
+E       AssertionError: assert ['You are the...   }\n  ]\n}'] == ['You are the...   }\n  ]\n}']
+E         
+E         At index 0 diff: 'You are the Hermeneia Architect. Your job is evidence-first research design, not thesis generation.\n\nRESEARCH DIRECTIVE:\nTrace the lines.\n\nCRITICAL INSTRUCTION — READ BEFORE PROCEEDING:\nDo NOT start from a thesis and find supporting evidence.\nStart from the evidence and let the structure emerge.\n\nSOURCE ROLE RULE:\nExcluded documents are absent from this prompt. If a line is labelled NON-PRIMARY,\npreserve that role in reasoning and do not treat commentary, reference, notes, or\nexploratory material as primary evidence.\n\nYour process must be...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+tests/test_r251_proposal_mode.py:134: AssertionError
+----------------------------- Captured stdout call -----------------------------
+  Field v0.1: 3 terms, 90 observation-term pairs
+Compiled b6dcf3bfb7bd4f1c5a27fb736a4c8fd700d32eeeb74b5da9b467c066fd4aaf81.pdf: 30 observations → /tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte1/ws/b6dcf3bfb7bd4f1c5a27fb736a4c8fd700d32eeeb74b5da9b467c066fd4aaf81.herm
+  Field v0.1: 4 terms, 165 observation-term pairs
+Compiled 60faf5eab14e21807b9ad6ce9c3d4f2a3a249fff856870df21217df7fab86010.pdf: 25 observations → /tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte1/ws/60faf5eab14e21807b9ad6ce9c3d4f2a3a249fff856870df21217df7fab86010.herm
+___ test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[proposal] ___
+
+isolated = PosixPath('/tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte2')
+mode = 'proposal'
+
+    @pytest.mark.parametrize("mode", ["legacy", "governed", "proposal"])
+    def test_the_legacy_prompt_is_byte_identical_to_the_golden_capture(isolated, mode):
+        _db, app = fixtures.golden_workspace(isolated, mode)
+        provider = FakeArchitect({"title": "T", "thesis": "Th", "sections": [{"claim": "C", "obs_refs": ["OBS-1"], "interp_refs": []}]})
+        with mock.patch("hermeneia.narrative.artist_providers.get_provider", return_value=provider):
+            response = app.test_client().post("/api/architect/generate", json={"directive": fixtures.GOLDEN_DIRECTIVE, "provider": "fake"})
+        assert response.status_code == 201, response.get_json()
+>       assert provider.prompts == [fixtures.GOLDEN_PROMPT.read_text()]
+E       AssertionError: assert ['You are the...   }\n  ]\n}'] == ['You are the...   }\n  ]\n}']
+E         
+E         At index 0 diff: 'You are the Hermeneia Architect. Your job is evidence-first research design, not thesis generation.\n\nRESEARCH DIRECTIVE:\nTrace the lines.\n\nCRITICAL INSTRUCTION — READ BEFORE PROCEEDING:\nDo NOT start from a thesis and find supporting evidence.\nStart from the evidence and let the structure emerge.\n\nSOURCE ROLE RULE:\nExcluded documents are absent from this prompt. If a line is labelled NON-PRIMARY,\npreserve that role in reasoning and do not treat commentary, reference, notes, or\nexploratory material as primary evidence.\n\nYour process must be...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+tests/test_r251_proposal_mode.py:134: AssertionError
+----------------------------- Captured stdout call -----------------------------
+  Field v0.1: 3 terms, 90 observation-term pairs
+Compiled b6dcf3bfb7bd4f1c5a27fb736a4c8fd700d32eeeb74b5da9b467c066fd4aaf81.pdf: 30 observations → /tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte2/ws/b6dcf3bfb7bd4f1c5a27fb736a4c8fd700d32eeeb74b5da9b467c066fd4aaf81.herm
+  Field v0.1: 4 terms, 165 observation-term pairs
+Compiled 60faf5eab14e21807b9ad6ce9c3d4f2a3a249fff856870df21217df7fab86010.pdf: 25 observations → /tmp/pytest-of-root/pytest-0/test_the_legacy_prompt_is_byte2/ws/60faf5eab14e21807b9ad6ce9c3d4f2a3a249fff856870df21217df7fab86010.herm
+=============================== warnings summary ===============================
+../../../tmp/claude-0/s/028746088145/scratchpad/env/venv-herm/lib/python3.13/site-packages/fitz/__init__.py:17
+  /tmp/claude-0/s/028746088145/scratchpad/env/venv-herm/lib/python3.13/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_blueprint_proposal_live_protocol.py::test_scripted_ceiling_reproduces_and_reaches_generation_ready
+FAILED tests/test_corpus_scope_boundary.py::test_generate_stores_observation_source_role_in_generation_parameters
+FAILED tests/test_corpus_scope_boundary.py::test_non_primary_generate_prompt_contains_source_role_warning
+FAILED tests/test_r251_proposal_mode.py::test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[legacy]
+FAILED tests/test_r251_proposal_mode.py::test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[governed]
+FAILED tests/test_r251_proposal_mode.py::test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[proposal]
+6 failed, 3207 passed, 23 skipped, 7 xfailed, 1 warning in 350.28s (0:05:50)
+EXIT=1

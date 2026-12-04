@@ -1,0 +1,25 @@
+........................................................................ [ 16%]
+........................................................................ [ 32%]
+........................................................................ [ 48%]
+........................................................................ [ 64%]
+........................................................................ [ 80%]
+........................................................................ [ 96%]
+...............                                                          [100%]
+=============================== warnings summary ===============================
+tests/integration/test_editorial_job_typst_compile.py::test_repeated_editorial_job_rebuilds_verified_n_plus_two_pdf
+tests/integration/test_editorial_job_typst_compile.py::test_repeated_editorial_job_rebuilds_verified_n_plus_two_pdf
+tests/integration/test_typst_compile.py::test_pinned_typst_compiles_verified_full_pipeline_to_renderable_pdf
+tests/integration/test_typst_compile.py::test_pinned_typst_compiles_verified_full_pipeline_to_renderable_pdf
+tests/integration/test_typst_editorial_compile.py::test_approved_editorial_text_reaches_pinned_typst_pdf
+tests/integration/test_typst_publication_furniture_compile.py::test_pinned_typst_executes_furniture_recto_and_intentional_blank_policy
+tests/unit/test_typst_print_production.py::test_typst_bleed_expands_physical_pdf_without_changing_canonical_identity
+  /home/user/publication-compositor/src/publication_compositor/renderers/typst/compile.py:201: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    for red, green, blue in image.getdata()
+
+tests/unit/test_source_islands.py::test_source_island_renders_exact_top_origin_region
+  /home/user/publication-compositor/tests/unit/test_source_islands.py:153: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    pixels = list(rgb.getdata())
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+447 passed, 8 warnings in 4.40s
+EXIT=0

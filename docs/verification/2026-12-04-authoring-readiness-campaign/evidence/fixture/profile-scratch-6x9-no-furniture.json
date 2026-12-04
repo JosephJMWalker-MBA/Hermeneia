@@ -1,0 +1,350 @@
+{
+ "profile_schema_version": "0.7.0",
+ "profile_id": "scratch-6x9-no-furniture",
+ "revision": "remediation-6",
+ "description": "6x9 reading profile for the Ecology benchmark after structural remediation. Uses Liberation Serif with an explicit FreeSerif symbol fallback, measured Typst vertical rhythm, verified TOC hierarchy indentation, source-proven ordinary-list marker geometry, style-driven geometry for proven definition groups, and external-only styling for preserved source geometry.",
+ "language": "en",
+ "hyphenation": "auto",
+ "page": {
+  "width_pt": 432.0,
+  "height_pt": 648.0,
+  "margin_top_pt": 45.0,
+  "margin_bottom_pt": 48.0,
+  "margin_inner_pt": 45.0,
+  "margin_outer_pt": 40.0,
+  "mirrored_margins": true,
+  "binding": "left"
+ },
+ "pagination": {
+  "major_section_start": "new_page",
+  "minimum_widow_lines": 2,
+  "minimum_orphan_lines": 2,
+  "show_folios": false,
+  "folio_placement": "bottom_center",
+  "folio_start_number": 1,
+  "show_running_headers": false,
+  "running_header_placement": "top_outside",
+  "running_header_source": "current_major_title",
+  "suppress_running_header_on_major_start": true,
+  "suppress_folio_on_title_page": true,
+  "toc_locators": false,
+  "toc_hierarchy_indent_em": 1.25
+ },
+ "styles": [
+  {
+   "style_token": "title",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 20.0,
+   "leading_em": 0.16,
+   "weight": "semibold",
+   "italic": false,
+   "alignment": "center",
+   "space_before_pt": 10.0,
+   "space_after_pt": 12.0
+  },
+  {
+   "style_token": "author",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 11.0,
+   "leading_em": 0.18,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "center",
+   "space_after_pt": 7.0
+  },
+  {
+   "style_token": "front_matter",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.0,
+   "leading_em": 0.45,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "center",
+   "space_after_pt": 5.0
+  },
+  {
+   "style_token": "contents_heading",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 15.0,
+   "leading_em": 0.18,
+   "weight": "semibold",
+   "italic": false,
+   "alignment": "center",
+   "space_before_pt": 5.0,
+   "space_after_pt": 10.0
+  },
+  {
+   "style_token": "contents_entry",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.0,
+   "leading_em": 0.45,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "left",
+   "space_after_pt": 2.5
+  },
+  {
+   "style_token": "chapter_label",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 11.5,
+   "leading_em": 0.16,
+   "weight": "semibold",
+   "italic": false,
+   "alignment": "center",
+   "space_before_pt": 8.0,
+   "space_after_pt": 4.0
+  },
+  {
+   "style_token": "chapter_title",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 16.0,
+   "leading_em": 0.16,
+   "weight": "semibold",
+   "italic": false,
+   "alignment": "center",
+   "space_after_pt": 5.0
+  },
+  {
+   "style_token": "chapter_subtitle",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 11.5,
+   "leading_em": 0.2,
+   "weight": "regular",
+   "italic": true,
+   "alignment": "center",
+   "space_after_pt": 12.0
+  },
+  {
+   "style_token": "section_heading",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 13.0,
+   "leading_em": 0.16,
+   "weight": "semibold",
+   "italic": false,
+   "alignment": "left",
+   "space_before_pt": 12.0,
+   "space_after_pt": 4.5
+  },
+  {
+   "style_token": "body",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.5,
+   "leading_em": 0.54,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "justify",
+   "space_after_pt": 4.5
+  },
+  {
+   "style_token": "rhetorical_paragraph",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.5,
+   "leading_em": 0.52,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "left",
+   "space_after_pt": 5.5
+  },
+  {
+   "style_token": "block_quote",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.2,
+   "leading_em": 0.52,
+   "weight": "regular",
+   "italic": true,
+   "alignment": "left",
+   "space_before_pt": 6.0,
+   "space_after_pt": 6.0
+  },
+  {
+   "style_token": "list",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.5,
+   "leading_em": 0.5,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "left",
+   "first_line_indent_em": 1.1429,
+   "hanging_indent_em": 2.2857,
+   "space_after_pt": 3.0
+  },
+  {
+   "style_token": "definition_item",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.5,
+   "leading_em": 0.5,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "left",
+   "hanging_indent_em": 0.45,
+   "space_after_pt": 3.2
+  },
+  {
+   "style_token": "display_equation",
+   "alignment": "center",
+   "space_before_pt": 5.0,
+   "space_after_pt": 5.0
+  },
+  {
+   "style_token": "inline_equation",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 10.5,
+   "leading_em": 0.22,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "left"
+  },
+  {
+   "style_token": "figure",
+   "alignment": "center",
+   "space_before_pt": 6.0,
+   "space_after_pt": 4.0
+  },
+  {
+   "style_token": "caption",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 9.0,
+   "leading_em": 0.45,
+   "weight": "regular",
+   "italic": true,
+   "alignment": "center",
+   "space_after_pt": 5.0
+  },
+  {
+   "style_token": "table",
+   "alignment": "center",
+   "space_before_pt": 6.0,
+   "space_after_pt": 6.0
+  },
+  {
+   "style_token": "footnote",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 8.5,
+   "leading_em": 0.45,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "left",
+   "space_after_pt": 2.5
+  },
+  {
+   "style_token": "reference_heading",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 15.0,
+   "leading_em": 0.18,
+   "weight": "semibold",
+   "italic": false,
+   "alignment": "center",
+   "space_after_pt": 10.0
+  },
+  {
+   "style_token": "reference_entry",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 9.5,
+   "leading_em": 0.48,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "left",
+   "hanging_indent_em": 1.4,
+   "space_after_pt": 3.5
+  },
+  {
+   "style_token": "locked_region",
+   "alignment": "center",
+   "space_before_pt": 5.0,
+   "space_after_pt": 5.0
+  },
+  {
+   "style_token": "folio",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 8.0,
+   "leading_em": 0.12,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "center"
+  },
+  {
+   "style_token": "running_header",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 8.0,
+   "leading_em": 0.12,
+   "weight": "regular",
+   "italic": true,
+   "alignment": "center"
+  },
+  {
+   "style_token": "toc_locator",
+   "font_families": [
+    "Liberation Serif",
+    "FreeSerif"
+   ],
+   "font_size_pt": 9.5,
+   "leading_em": 0.16,
+   "weight": "regular",
+   "italic": false,
+   "alignment": "right"
+  }
+ ]
+}

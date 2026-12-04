@@ -64,6 +64,9 @@ These are synchronization/orientation documents. They may become stale as code a
 
 ### Implementation verification records
 
+- [`2026-12-04 — Authoring and publication readiness campaign`](verification/2026-12-04-authoring-readiness-campaign/LEDGER.md)
+  — continuation ledger, Phase 0 reconciliation report with screenshots, synthetic
+  fixtures, owner decisions and per-slice progress.
 - [`2026-09-25 — Study Lineage v1`](verification/2026-09-25-study-lineage-v1.md)
   — storage inventory, typed identities and provenance, read-only projection,
   synthetic browser witness, and independently checked Reader baseline.

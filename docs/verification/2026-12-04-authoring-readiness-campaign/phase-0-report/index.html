@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authoring Readiness Reconciliation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an engineering reconciliation memo; conclusion first, every fact kept, calm.
+   IDEA: a release-readiness changelog: what an author can do today, step by step, on each surface.
+   PICTURE: the author-journey matrix, twelve steps against merged main and PR #275, on a signal-green band.
+   COLOUR and TYPE: white and ink with signal green; amber, red and grey only for status. Space Grotesk 500 + Inter.
+   LAYOUT: full-width headline and matrix, a ruled figures row, then ten numbered sections in one reading column. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6efe9);--mute:light-dark(#4b525b,#9db0a5);
+--rule:light-dark(#e2e6e9,#1c2c23);--mist:light-dark(#eafaf2,#0c2016);--band:light-dark(#00a862,#0d3a25);
+--bandink:light-dark(#0b0b10,#e6efe9);--panel:light-dark(#ffffff,#0a1a12);
+--ok:light-dark(#00875a,#36d391);--part:light-dark(#a86a00,#f2b53c);--bad:light-dark(#c4321f,#ff7564);--none:light-dark(#8a9199,#6f8378)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.4vw,50px);max-width:24ch}
+h2{font-size:clamp(23px,2.6vw,30px);margin:0 0 14px}
+h3{font-size:19px;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:inherit;text-underline-offset:3px}
+code{font:13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;background:var(--mist);padding:1px 4px;border-radius:3px}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px}
+.hero{background:var(--band);color:var(--bandink)}
+.meta{font-size:14px;margin:0 0 14px;opacity:.85}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 40px;margin:22px 0 28px}
+.lead p{margin:0}
+.mx{background:var(--panel);color:var(--ink);border-radius:10px;padding:8px 18px 10px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 12px 32px -18px rgba(0,0,0,.45)}
+.mx table{width:100%;border-collapse:collapse;font-size:14.5px}
+.mx th{text-align:left;font-weight:600;padding:10px 10px 8px;border-bottom:2px solid var(--ink);vertical-align:bottom}
+.mx td{padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.mx tr:last-child td{border-bottom:0}
+.mx td:first-child{font-weight:500;width:28%}
+.st{display:inline-flex;align-items:center;gap:7px;font-weight:600;white-space:nowrap}
+.st::before{content:"";width:11px;height:11px;border-radius:50%;background:currentColor;flex:none}
+.w{color:var(--ok)}.p{color:var(--part)}.b{color:var(--bad)}.a{color:var(--none)}
+.a::before{background:transparent;border:2px dashed currentColor;width:9px;height:9px}
+.note{display:block;color:var(--mute);font-size:13.5px;line-height:1.4;margin-top:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13.5px;padding:10px 10px 4px;color:var(--mute)}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+.figs div{padding:16px 18px 18px 0}
+.figs div+div{padding-left:18px;border-left:1px solid var(--rule)}
+.figs b{display:block;font:500 clamp(26px,3vw,38px)/1.05 "Space Grotesk",sans-serif;white-space:nowrap}
+.figs span{font-size:14px;color:var(--mute)}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--rule);background:var(--bg);font-size:14px;white-space:nowrap}
+nav.scroll a{padding:10px 10px;text-decoration:none;border-radius:6px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--mist)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+section{border-top:1px solid var(--rule)}
+section:first-of-type{border-top:0}
+.doc{max-width:1040px;margin:0 auto}
+table.t{width:100%;border-collapse:collapse;font-size:14.5px;margin:8px 0 6px}
+.t th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 6px}
+.t td{border-bottom:1px solid var(--rule);padding:9px 10px;vertical-align:top}
+.t td:first-child{font-weight:500}
+.sev{white-space:nowrap;font-weight:600}
+ul,ol{margin:0 0 12px;padding-left:22px;max-width:74ch}li{margin:4px 0}
+blockquote{margin:10px 0;padding:8px 16px;border-left:3px solid var(--band);background:var(--mist);max-width:72ch}
+.callout{background:var(--mist);border-radius:8px;padding:16px 20px;margin:14px 0;max-width:80ch}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 28px;margin:14px 0 8px}
+figure{margin:0}
+figure button{all:unset;display:block;cursor:zoom-in;border:1px solid var(--rule);border-radius:6px;overflow:hidden;line-height:0}
+figure button:focus-visible{outline:3px solid var(--band);outline-offset:2px}
+figure img{width:100%;height:auto;display:block}
+figcaption{font-size:14px;line-height:1.45;margin-top:8px}
+figcaption b{font-weight:600}
+.small{font-size:13.5px;color:var(--mute)}
+#lb{position:fixed;inset:0;background:rgba(4,10,7,.9);display:none;align-items:center;justify-content:center;z-index:20;padding:3vw;cursor:zoom-out}
+#lb.on{display:flex}#lb img{max-width:100%;max-height:100%;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+footer{color:var(--mute);font-size:13.5px}
+@media(max-width:900px){.lead{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div:nth-child(3){padding-left:0;border-left:0}.figs div:nth-child(n+3){border-top:1px solid var(--rule)}}
+@media(max-width:600px){.shots{grid-template-columns:minmax(0,1fr)}.mx{padding:4px 12px}
+.mx thead{display:none}.mx tr{display:grid;padding:10px 0;border-bottom:1px solid var(--rule)}.mx td{border:0;padding:3px 0;width:auto!important}
+.mx td[data-l]::before{content:attr(data-l) " · ";color:var(--mute);font-size:13px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){#lb.on img{animation:z .18s ease-out}@keyframes z{from{transform:scale(.97);opacity:.6}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero"><div class="wrap">
+<p class="meta">Phase 0 reconciliation · Authoring and publication readiness campaign · 4 December 2026 · read-only investigation, no product changes</p>
+<h1>Governed revision works. An author still can’t get from a blank page to a verified proof.</h1>
+<div class="lead">
+<p><b>Two partial authoring paths exist and they do not meet.</b> Merged main (S1, PRs #206–#208) has the governed core. An author edits one unit, proposes, approves, and Compositor records version N+1, rebuilds a verified 6×9 proof and links back to the unit. But it sits in a drawer under the Reader and edits plain text only. It needs five environment variables, and its proof path cannot render a profile with folios, running headers or contents page numbers. The Ecology reading profile uses all three.</p>
+<p><b>Open PR #275 has the writing experience:</b> a start screen, a CSS-styled editor and saved versions. But it keeps a second manuscript that nothing carries into Compositor, it has no proposals or proof, and the workspace backup leaves its versions out while claiming to be complete. <b>Recommendation:</b> fix trust before adding surface (section 9), and decide which editor is the author’s one editor (D1) before #275 merges.</p>
+</div>
+<div class="mx" role="region" aria-label="Author journey readiness matrix">
+<table>
+<thead><tr><th>Author step (from the campaign brief)</th><th>Merged main · S1 Authoring</th><th>PR #275 · Write mode</th></tr></thead>
+<tbody>
+<tr><td>Open without runtime knowledge</td><td data-l="Main"><span class="st b">Broken</span><span class="note">Authoring needs five env vars; their names are shown to the author</span></td><td data-l="#275"><span class="st w">Works</span><span class="note">Start screen; but launch writes a Starter Workspace</span></td></tr>
+<tr><td>Choose workspace and working mode</td><td data-l="Main"><span class="st p">Partial</span><span class="note">Workspace yes; no modes, investigation only</span></td><td data-l="#275"><span class="st p">Partial</span><span class="note">“Create &amp; open” skips the mode choice</span></td></tr>
+<tr><td>Create a blank manuscript or open one</td><td data-l="Main"><span class="st p">Partial</span><span class="note">Existing book via PDF only; no blank manuscript</span></td><td data-l="#275"><span class="st w">Works</span><span class="note">Blank page, Markdown and text import</span></td></tr>
+<tr><td>Create, navigate and organize chapters</td><td data-l="Main"><span class="st a">Absent</span><span class="note">No chapter view or insertion; chapters misread</span></td><td data-l="#275"><span class="st p">Partial</span><span class="note">Outline from headings; no reordering</span></td></tr>
+<tr><td>Write and edit naturally</td><td data-l="Main"><span class="st p">Partial</span><span class="note">One plain textarea per unit</span></td><td data-l="#275"><span class="st w">Works</span><span class="note">Formatting, undo, focus, word count</span></td></tr>
+<tr><td>Apply document CSS</td><td data-l="Main"><span class="st a">Absent</span><span class="note">Profile only</span></td><td data-l="#275"><span class="st w">Works</span><span class="note">Isolated to the page; persists</span></td></tr>
+<tr><td>Recover revisions</td><td data-l="Main"><span class="st p">Partial</span><span class="note">Immutable history; restore means retyping</span></td><td data-l="#275"><span class="st p">Partial</span><span class="note">“Preview” silently makes a new current version</span></td></tr>
+<tr><td>Request bounded editorial help</td><td data-l="Main"><span class="st a">Absent</span><span class="note">No model or Critic path to manuscript units</span></td><td data-l="#275"><span class="st a">Absent</span></td></tr>
+<tr><td>Review proposals, accept or reject</td><td data-l="Main"><span class="st p">Partial</span><span class="note">Works, but approves edits the proof later refuses</span></td><td data-l="#275"><span class="st a">Absent</span><span class="note">Saves directly</span></td></tr>
+<tr><td>Preserve authorship and lineage</td><td data-l="Main"><span class="st w">Works</span><span class="note">Append-only, hash-verified, WBS 1.2 export</span></td><td data-l="#275"><span class="st b">Broken</span><span class="note">Versions left out of the backup that claims completeness</span></td></tr>
+<tr><td>Generate and inspect a proof</td><td data-l="Main"><span class="st b">Broken</span><span class="note">Verified only without folios, headers or TOC locators</span></td><td data-l="#275"><span class="st a">Absent</span><span class="note">No path to Compositor</span></td></tr>
+<tr><td>Return from proof to the manuscript</td><td data-l="Main"><span class="st w">Works</span><span class="note">“Open unit” lands on the unit’s history</span></td><td data-l="#275"><span class="st a">Absent</span></td></tr>
+</tbody></table>
+<div class="legend"><span class="st w">Works</span><span class="st p">Partial or defective</span><span class="st b">Broken or unsafe</span><span class="st a">Absent</span><span>Observed in a browser on 4 December 2026.</span></div>
+</div>
+</div></header>
+
+<div class="band" style="padding-block:0"><div class="wrap figs">
+<div><b>2 of 12</b><span>author steps fully working on merged main</span></div>
+<div><b>4 of 12</b><span>fully working in PR #275</span></div>
+<div><b>0</b><span>paths from the #275 draft into Compositor or a proof</span></div>
+<div><b>Resolved</b><span>historical blocker <code>p0002-b0002</code>, by Compositor #157</span></div>
+</div></div>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#inventory">1 Inventory</a><a href="#launch">2 Launch</a><a href="#authority">3 Authority</a><a href="#commitments">4 Commitments</a><a href="#experience">5 Experience</a><a href="#defects">6 Defects</a><a href="#queue">7 Queue</a><a href="#criteria">8 Acceptance</a><a href="#slice">9 First slice</a><a href="#decisions">10 Decisions</a>
+</nav>
+
+<main>
+<section class="band" id="inventory"><div class="doc">
+<h2>1. Inventory: authoring S1 is merged, and #275 is the only open authoring change</h2>
+<p class="small">Both repositories were read at the heads below. Neither checkout was modified; this session’s branch <code>claude/great-faraday-dre11k</code> equals Hermeneia main and is clean.</p>
+<table class="t stack"><thead><tr><th>Item</th><th>State</th><th>Evidence</th></tr></thead><tbody>
+<tr><td>Hermeneia main</td><td><code>5f09aa9</code>, 24 Oct 2026</td><td>Merge of #273; 81 remote branches</td></tr>
+<tr><td>Authoring S1</td><td>Merged 14 Sep 2026</td><td>#206 <code>claude/compositor-authoring-s1</code> (+2680/−3); #207 <code>claude/authoring-in-workspace-preparation</code> (+622/−12); #208 <code>claude/authoring-prepare-lifecycle</code> (+1116/−32). All three branches have no unmerged commits.</td></tr>
+<tr><td>PR #275</td><td>Open, not merged</td><td><code>feature/author-journal-first-slice</code> at <code>df12510</code> (11 Nov 2026); 21 files, +2048/−12</td></tr>
+<tr><td>Other open Hermeneia PRs</td><td>11, none about authoring</td><td>ADR-0046/0047/0049 drafts (#259, #260, #263, #265, #266, #268, #269, #270); #165 saved model configurations; #210 and #211 Performance Manuscript bridge</td></tr>
+<tr><td>Hermeneia issues bearing on authoring</td><td>All open</td><td>#205 canonical editing with Compositor; #274 source-free manuscript, KDP setup, author journal; #276 professional CSS editor; #251 legacy Blueprint routes write model output without a steward decision; #246 narrative accept/reject fails; #252 WBS portability of the Blueprint chain; #262 concurrent uploads</td></tr>
+<tr><td>Compositor main</td><td><code>8167301</code>, 14 Sep 2026</td><td>Merge of #157; 122 remote branches</td></tr>
+<tr><td>Compositor issues</td><td>#106, #107, #109, #110, #155, #156 open; #154 closed 14 Sep</td><td>#154 “Consume verified editorial overlays in Typst” is done; #156 stays open although #157 fixed its blocker</td></tr>
+<tr><td>Governing decisions</td><td>No authoring ADR</td><td>Authoring follows <code>docs/integrations/publication-compositor-authoring-architecture-v0.md</code>, whose status is “proposal … not ratified”</td></tr>
+<tr><td>CI</td><td>No signal</td><td>Hermeneia has no Actions runs. Compositor runs since 14 Sep fail before any job starts (no runner assigned).</td></tr>
+<tr><td>Local test baselines</td><td>Main: 3207 passed, 6 failed, 23 skipped, 7 xfailed (350 s). Compositor: 447 passed with pinned Typst.</td><td>Main failures: Blueprint live-protocol ceiling (1), corpus scope boundary (2), r251 golden prompt capture (3). None is an authoring test.</td></tr>
+<tr><td>Toolchain used</td><td>Typst 0.15.1 (<code>9dfd3a08</code>), Liberation Serif and FreeSerif</td><td>The Typst build hash was read locally; upstream could not be checked because that repository is outside this session’s GitHub access.</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="launch"><div class="doc">
+<h2>2. Launch: both builds start, but authoring needs five settings an author can’t discover</h2>
+<ul>
+<li><b>Main</b> starts with <code>herm serve</code>. With no workspace, the first-run page offers only investigation: the Study Cycle guide, the Gatsby demo corpus or a PDF upload. The legacy database slot is always labelled “Workspace Gatsby”, even when empty, because <code>lifecycle.py</code> names the <code>build/hermeneia.db</code> slot that way. Workspace paths are relative to the launch directory.</li>
+<li><b>Authoring on main</b> needs <code>HERMENEIA_COMPOSITOR_PYTHON</code>, <code>_PATH</code>, <code>HERMENEIA_TYPST</code>, <code>HERMENEIA_COMPOSITOR_PROFILE</code> and <code>_FONTS</code>. When they’re unset, the panel shows those names to the author (fig. A3). Once they were set, preparing the 8-page fixture took about 10 seconds and the panel reported “Authoring is ready”.</li>
+<li><b>PR #275</b> opens on a plain-language start screen. Launched in an empty directory, it writes a “Starter Workspace” to disk before the author chooses anything. “Create &amp; open” goes straight to an empty Reader without the mode choice (fig. B2). <code>/editor</code> works.</li>
+<li><b>Not run:</b> the private Ecology manuscript (not available in this session), any hosted deployment and the Jetson target. The test manuscript was an 8-page born-digital PDF written for this check, “A Slow Account of Rivers”. No private text was used, and no original manuscript, workspace or repository was modified.</li>
+</ul>
+</div></section>
+
+<section class="band" id="authority"><div class="doc">
+<h2>3. Authority: Compositor owns publication content, and Hermeneia owns the author’s decisions</h2>
+<p><b>Compositor</b> holds the content chain: Source IR → <code>CanonicalPublication</code> C0 (source-derived) → <code>EditorialRevisionLedger</code> → <code>EditorialCanonicalVersion</code> N+1, N+2 … → editorial overlay → Typst bundle → verified PDF. Hermeneia reaches it only through <code>EditorialLocalJob</code> (<code>inspect</code>, <code>validate_proposal</code>, <code>apply_approved</code>, <code>rebuild_proof</code>). The call runs as a local subprocess with hash-verified job envelopes, request-hash binding and a facade pin.</p>
+<p><b>Hermeneia</b> holds reading, proposals, decisions and references, in eight append-only tables: <code>publication_works</code>, <code>publication_artifacts</code>, <code>authoring_drafts</code>, <code>authoring_proposals</code>, <code>authoring_decisions</code>, <code>authoring_requests</code>, <code>authoring_outcomes</code> and <code>authoring_proofs</code>. A workspace holds at most one work. Export is WBS 1.2 with the required capability <code>publication-authoring-v0</code>.</p>
+<h3>Rules in the architecture document that bind this campaign</h3>
+<blockquote>“Hermeneia must not maintain an independently editable copy of the publication semantic model.” (§1)<br>“No HTTP service, shared SQLite connection, monorepo, Google Docs dependency, or second editor is needed.” (§1)<br>“Do not offer a control that silently saves a change Compositor cannot regenerate.” (§6)<br>“Exporters must refuse to advertise a complete integrated backup if this data would be omitted.” (§12)</blockquote>
+<p>Roles, heading depth and split or join are tasks 9–10, each needing separate approval (§14). That approval requirement still stands.</p>
+<h3>Where authority is unsettled</h3>
+<ul>
+<li>The architecture document is a proposal. No ADR ratifies it, and the Authority Index lists none for authoring.</li>
+<li><code>15_Storage.md</code> and the workspace bundle specification don’t describe the publication or authoring components. The S1 storage-authority decision is recorded as open.</li>
+<li><code>IMPLEMENTATION_STATUS.md</code> was last updated on 1 Sep 2026 and mentions neither S1 nor #275.</li>
+<li>#275’s working draft sits outside all of this. It stores sanitized HTML and CSS as JSON files under <code>&lt;workspace&gt;/manuscript-draft/</code> (schema <code>hermeneia-working-manuscript/2</code>), outside <code>hermeneia.db</code> and its schema guard, with no route into Compositor.</li>
+</ul>
+<h3>Editorial protocol coverage today</h3>
+<table class="t stack"><thead><tr><th>Step</th><th>Present for manuscripts?</th><th>Responsibility</th></tr></thead><tbody>
+<tr><td>Diagnose</td><td>No</td><td>Explorer and Critic run on investigations, not on manuscript units</td></tr>
+<tr><td>Establish semantic obligations</td><td>No</td><td>Architect is not connected to manuscript units</td></tr>
+<tr><td>Propose</td><td>Human only (S1)</td><td>Artist is not connected</td></tr>
+<tr><td>Critique</td><td>No</td><td>Critic is not connected</td></tr>
+<tr><td>Ratify or reject</td><td>Yes (S1)</td><td>Steward: approve or reject with rationale</td></tr>
+<tr><td>Rebuild</td><td>Yes, for profiles without generated furniture</td><td>Compositor</td></tr>
+<tr><td>Inspect</td><td>Yes</td><td>Proof panel and “Open unit”</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="commitments"><div class="doc">
+<h2>4. Commitments: the S1 tasks are done; structure, the authored root and the storage contract are not</h2>
+<table class="t stack"><thead><tr><th>Commitment</th><th>Source</th><th>Status</th><th>Evidence</th></tr></thead><tbody>
+<tr><td>Plain-text edit, propose, approve, N+1 then N+2</td><td>Tasks 5–7, #206</td><td><span class="st w">Done</span></td><td>Browser run: two sequential edits on one unit; whole-unit erasure refused</td></tr>
+<tr><td>Prepare the workspace’s primary source</td><td>#207</td><td><span class="st p">Done, false “ready”</span></td><td>Reports ready without checking that the proof profile can render</td></tr>
+<tr><td>Long-running preparation under the supervisor</td><td>#208</td><td><span class="st w">Done</span></td><td>Status polling and completion worked</td></tr>
+<tr><td>Exact-version 6×9 proof and return to unit</td><td>Task 8</td><td><span class="st p">Partial</span></td><td>Verified only for a profile without folios, running headers or TOC locators (B-B)</td></tr>
+<tr><td>Version-aware export and restore</td><td>Task 5</td><td><span class="st w">Export done</span></td><td>WBS 1.2 export verified; restore was not re-run in this pass</td></tr>
+<tr><td>Editorial overlays in Typst</td><td>Compositor #154</td><td><span class="st w">Closed</span></td><td>Compositor suite passes, including the N+2 editorial compile</td></tr>
+<tr><td>Ecology canonicalization blocker <code>p0002-b0002</code></td><td>Compositor #156, #157</td><td><span class="st w">Fixed; issue open</span></td><td>Located navigation policy <code>0.5.0-located</code> with unit tests; a fresh dot-leader contents page canonicalized with 0 unresolved blocks. #157 reported font pinning as the next private-run step. The private re-run was not repeated here.</td></tr>
+<tr><td>Revision and editing substrate</td><td>Compositor #155</td><td><span class="st p">Partial</span></td><td><code>EditorialLocalJob</code> exists; generated-layout plans, full validation and topology operations are missing</td></tr>
+<tr><td>Author-approved revision ledger</td><td>Compositor #106</td><td><span class="st p">Partial</span></td><td>Ledger and versions are used by S1; role, hierarchy and topology contracts not started</td></tr>
+<tr><td>Roles, heading depth, split and join</td><td>Tasks 9–10</td><td><span class="st a">Not started</span></td><td>Needs separate approval; a text edit can already smuggle a split (B-D)</td></tr>
+<tr><td>Source-free manuscript genesis</td><td>#274</td><td><span class="st a">Open</span></td><td>#275 gives a blank working draft but not a Compositor root</td></tr>
+<tr><td>Professional CSS editor</td><td>#276</td><td><span class="st p">Candidate</span></td><td>#275 (section 5B)</td></tr>
+<tr><td>Storage contract update</td><td><code>15_Storage.md</code>, bundle spec</td><td><span class="st a">Not done</span></td><td>Decision open (D2)</td></tr>
+<tr><td>Status record</td><td><code>IMPLEMENTATION_STATUS.md</code></td><td><span class="st b">Stale</span></td><td>Last updated 1 Sep 2026</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="experience"><div class="doc">
+<h2>5. Experience: main is governed but cramped, and #275 is pleasant but ungoverned</h2>
+<p class="small">Screenshots at 1440×900. Select any image to enlarge it.</p>
+<h3>A. Merged main: S1 Authoring on the fixture</h3>
+<div class="shots">
+<figure><button aria-label="Enlarge A1"><img loading="lazy" src="img/01-main-plain-first-run.jpg" alt="First-run page offering a Gatsby demo or a PDF upload"></button><figcaption><b>A1.</b> First run is an investigation tool: the Gatsby demo or a PDF upload, in a slot labelled Gatsby.</figcaption></figure>
+<figure><button aria-label="Enlarge A2"><img loading="lazy" src="img/03-main-upload-screen.jpg" alt="Upload screen accepting PDF only"></button><figcaption><b>A2.</b> Intake accepts PDF only. There is no blank manuscript and no Markdown or Word import.</figcaption></figure>
+<figure><button aria-label="Enlarge A3"><img loading="lazy" src="img/07-main-authoring-panel.jpg" alt="Authoring panel listing environment variable names"></button><figcaption><b>A3.</b> Unconfigured authoring shows environment variable names to the author.</figcaption></figure>
+<figure><button aria-label="Enlarge A4"><img loading="lazy" src="img/09-main-after-prepare.jpg" alt="Authoring panel reporting ready with raw role labels"></button><figcaption><b>A4.</b> After preparation it reports “Authoring is ready”. Roles show as raw codes; the subtitle was tagged AUTHOR and the author’s name BODY.</figcaption></figure>
+<figure><button aria-label="Enlarge A5"><img loading="lazy" src="img/11-main-proposal-review.jpg" alt="Plain textarea editor in a drawer under the Reader"></button><figcaption><b>A5.</b> Editing is a plain textarea in a drawer under the Reader, and every unit reads “Reader correspondence: unresolved”.</figcaption></figure>
+<figure><button aria-label="Enlarge A6"><img loading="lazy" src="img/13-main-proof-panel.jpg" alt="Proof panel showing UnboundLocalError"></button><figcaption><b>A6.</b> With the furniture profile, the proof fails and the real refusal is hidden behind <code>UnboundLocalError</code> (B-A, B-B).</figcaption></figure>
+<figure><button aria-label="Enlarge A7"><img loading="lazy" src="img/14-main-erasure-refused.jpg" alt="Unit history listing identical text three times"></button><figcaption><b>A7.</b> A unit that never changed lists C0, N+1 and N+2 with identical text.</figcaption></figure>
+<figure><button aria-label="Enlarge A8"><img loading="lazy" src="img/17-main-proof-verified-nofurniture.jpg" alt="Verified proof panel with Open unit link"></button><figcaption><b>A8.</b> With a profile that has no generated furniture, the proof verifies against the current version and links each changed unit.</figcaption></figure>
+<figure><button aria-label="Enlarge A9"><img loading="lazy" src="img/18-main-open-unit-from-proof.jpg" alt="Unit history with proposal, decision and request"></button><figcaption><b>A9.</b> “Open unit” lands on the unit’s history, with the delta, rationale, decision and Compositor request recorded.</figcaption></figure>
+<figure><button aria-label="Enlarge A10"><img loading="lazy" src="img/19-main-proof-pages-1-4.jpg" alt="Proof pages one to four"></button><figcaption><b>A10.</b> Proof pages 1–4: chapters 2–4 became sections inside the Introduction, and the list items ran together on one line.</figcaption></figure>
+</div>
+<h3>B. PR #275: start screen and working manuscript editor</h3>
+<div class="shots">
+<figure><button aria-label="Enlarge B1"><img loading="lazy" src="img/20-pr275-start-screen.jpg" alt="Start screen asking for workspace and mode"></button><figcaption><b>B1.</b> The start screen asks for a workspace and a way of working, in plain language.</figcaption></figure>
+<figure><button aria-label="Enlarge B2"><img loading="lazy" src="img/21b-pr275-create-open-result.jpg" alt="Empty Reader after Create and open"></button><figcaption><b>B2.</b> “Create &amp; open” skips the mode choice and lands in an empty Reader. The workspace name overlaps the cycle badge.</figcaption></figure>
+<figure><button aria-label="Enlarge B3"><img loading="lazy" src="img/23-pr275-editor-typed.jpg" alt="Editor with typed, formatted text"></button><figcaption><b>B3.</b> The editor types, formats and saves like a word processor.</figcaption></figure>
+<figure><button aria-label="Enlarge B4"><img loading="lazy" src="img/26-pr275-css-persisted-after-reload.jpg" alt="Styled manuscript after reload"></button><figcaption><b>B4.</b> Markdown import kept headings, emphasis and non-ASCII punctuation. Document CSS applies inside the page only and survives reload.</figcaption></figure>
+<figure><button aria-label="Enlarge B5"><img loading="lazy" src="img/27-pr275-stale-conflict.jpg" alt="Conflict warning on a stale tab"></button><figcaption><b>B5.</b> A save from a stale tab is refused (409). Reconciliation is manual.</figcaption></figure>
+<figure><button aria-label="Enlarge B6"><img loading="lazy" src="img/28-pr275-history-preview.jpg" alt="Version 5 created after selecting version 1"></button><figcaption><b>B6.</b> Selecting version 1 to preview it made it current as version 5, contrary to the note beside the list.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band" id="defects"><div class="doc">
+<h2>6. Defects: three Compositor gaps break trust in approval, and #275 breaks the backup promise</h2>
+<table class="t stack"><thead><tr><th>ID</th><th>Severity</th><th>Class</th><th>Finding</th></tr></thead><tbody>
+<tr><td>B-A</td><td class="sev">High</td><td>Implementation defect</td><td>Compositor <code>editorial_job.py</code> <code>rebuild_proof</code>: both error branches read <code>bundle</code>, which is unbound when the bundle build itself raised. Every build refusal reaches the author as <code>RUNNER_EXCEPTION UnboundLocalError</code> (A6). Confirmed with a diagnostic hook kept outside both repositories.</td></tr>
+<tr><td>B-B</td><td class="sev">Blocker for Ecology</td><td>Implementation defect, specification gap</td><td><code>EditorialLocalJob</code> never passes <code>generated_layout</code>, <code>publication_sections</code>, <code>publication_furniture</code> or <code>publication_furniture_composition</code> to <code>build_editorial_typst_source_bundle</code>, which accepts them. The capability gate then refuses any profile with folios, running headers or TOC locators (<code>GENERATED_LAYOUT_PLAN_REQUIRED</code>). The Ecology reading profile enables all three. Hermeneia’s preparation says “ready” without checking.</td></tr>
+<tr><td>B-C</td><td class="sev">High</td><td>Architecture gap</td><td><code>validate_proposal</code> accepts edits the renderer later refuses, such as an edit to a heading that is a navigation target. Once one is approved, the work can no longer be proofed, even after a later approval restores the text. Because a workspace holds one work, it can’t start over. This conflicts with §6.</td></tr>
+<tr><td>B-D</td><td class="sev">Medium</td><td>Specification gap</td><td>A replacement containing a blank line is accepted as one unit and renders as two paragraphs. That is a topology change made through a text edit, ahead of the approved split/join slice.</td></tr>
+<tr><td>B-E</td><td class="sev">High</td><td>Preservation defect</td><td>#275’s workspace export omits <code>manuscript-draft</code> revisions yet reports a complete WBS 1.1 bundle, conflicting with §12.</td></tr>
+<tr><td>B-F</td><td class="sev">Medium</td><td>Implementation defect</td><td>#275’s history “preview” writes a new current version (B6). Nothing is lost, but the control does the opposite of its label.</td></tr>
+<tr><td>B-G</td><td class="sev">High</td><td>Architecture</td><td>#275’s draft is a second editable manuscript, independent of Compositor. With S1’s textarea that makes two editors, conflicting with §1. This needs a decision, not a patch (D1).</td></tr>
+<tr><td>B-H</td><td class="sev">Medium</td><td>Derivation fidelity</td><td>On a simple born-digital PDF, Compositor tagged the subtitle AUTHOR and the author BODY, turned chapters 2–4 into section headings (no chapter breaks), read a block quote as BODY and joined list items. The author has no way to correct roles until tasks 9–10 are approved.</td></tr>
+<tr><td>B-I</td><td class="sev">Medium</td><td>UX and projection</td><td>Main’s authoring surface is a drawer under Reader chrome. It shows raw role codes and env var names, repeats unchanged history, marks every unit “unresolved”, and has no chapter navigation, insertion or blank manuscript.</td></tr>
+<tr><td>B-J</td><td class="sev">Low</td><td>UX</td><td>#275 writes a Starter Workspace on launch, skips the mode choice after “Create &amp; open”, and the header overlaps.</td></tr>
+<tr><td>B-K</td><td class="sev">Low</td><td>Test defect</td><td>#275 targeted tests: 12 pass and 1 fails (<code>test_typing_saves_versions_and_css_without_ever_admitting_source</code>). The fault is in the test, and it also hides the attachment check the test is meant to make.</td></tr>
+<tr><td>B-L</td><td class="sev">Medium</td><td>Absent capability</td><td>Neither surface offers editorial help for manuscript units. #251, where legacy Blueprint routes write model output without a steward decision, is still open and must close before any model touches manuscript text.</td></tr>
+<tr><td>B-M</td><td class="sev">Low</td><td>Operations</td><td>No working CI in either repository; 6 failing tests on main; stale status record.</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="queue"><div class="doc">
+<h2>7. Queue: trust first, then one editor, then structure and assistance</h2>
+<ol>
+<li><b>Trust slice</b> (B-A, B-C, B-B and an honest readiness check). Compositor and Hermeneia. Needs D4. Detail in section 9.</li>
+<li><b>Ecology proof check.</b> Run the trust slice against the private Ecology source where it lives, recording only non-content metadata. Needs D11.</li>
+<li><b>#275 preservation and history fixes</b> (B-E, B-F, B-J, B-K). Small. Only if D1 and D3 keep #275.</li>
+<li><b>One author-facing editor</b> (B-G). After D1: the writing surface becomes Authoring mode, saving a draft never changes canonical text, “Propose” sends exact per-unit deltas to Compositor, and the S1 drawer becomes the review and decision panel. Medium to large; needs an ADR.</li>
+<li><b>Authored root for new manuscripts</b> (#274). Compositor accepts an author-written root so a blank manuscript can be proofed. Needs D5.</li>
+<li><b>Structure operations</b> (tasks 9–10, B-D, B-H). Role correction, heading depth, split and join as Compositor operations with full validation. Each needs its own approval.</li>
+<li><b>Author shell</b> (B-I). Chapter navigator, proof beside the text, readable role names, quieter history, no env var names, no Gatsby label for an empty workspace.</li>
+<li><b>Bounded editorial help</b> (B-L). After #251 closes and D6: Critic findings and Artist proposals arrive as proposals with model lineage and are never applied without a decision.</li>
+<li><b>Operations</b> (B-M). Restore CI (D8), fix the 6 failing tests, refresh the status record (D9), update the storage specification (D2).</li>
+</ol>
+</div></section>
+
+<section class="band" id="criteria"><div class="doc">
+<h2>8. Acceptance: each slice is done when the author-visible behaviour is proven in a browser and in tests</h2>
+<h3>Trust slice</h3>
+<ul>
+<li>A bundle-build refusal during proof reaches the author with its own code and message. A unit test forces a build exception and asserts that no <code>UnboundLocalError</code> appears.</li>
+<li><code>validate_proposal</code> runs the same bundle build and capability check that <code>rebuild_proof</code> will run. The navigation-target heading edit is refused at proposal time, with a reason in plain language.</li>
+<li>A synthetic profile with folios, running headers and TOC locators yields a verified N+1 PDF after an approved text edit, compiled with real Typst.</li>
+<li>Preparation says “ready” only after a proof dry-run passes. Otherwise it names what is missing in author language and keeps env var names in an admin detail.</li>
+<li>A work already stuck by B-C has a defined recovery that appends history and rewrites nothing (D7).</li>
+<li>No regressions: Compositor at least 447 passing; Hermeneia failures limited to the 6 known; fixture walkthrough repeated with screenshots.</li>
+</ul>
+<h3>#275 fixes</h3>
+<ul>
+<li>Export includes every draft revision with hashes and restore round-trips it, or export states that drafts are omitted and doesn’t claim completeness.</li>
+<li>Selecting an old version is read-only; only an explicit “Restore as new version” writes. A test asserts the revision count is unchanged after a preview.</li>
+<li>Launch in an empty directory writes nothing until the author creates a workspace, and “Create &amp; open” continues to the mode choice.</li>
+<li>The pilot test passes with its attachment check active.</li>
+</ul>
+<h3>One editor</h3>
+<ul>
+<li>The product has exactly one editing surface for manuscript text.</li>
+<li>Canonical text changes only through proposal → decision → Compositor N+1; a saved draft never does.</li>
+<li>Each proposal shows the exact delta and rationale, and history keeps both the draft and the decision.</li>
+<li>The proof opens beside the text, and a proof location returns to its unit.</li>
+</ul>
+<h3>Authored root, structure and assistance</h3>
+<ul>
+<li>A blank manuscript can be proofed without a PDF. Its root records author origin, distinct from a source-derived C0, with no fabricated source document.</li>
+<li>Role, heading, split and join are atomic Compositor operations with successor mappings. Text edits containing paragraph breaks are refused or routed to split. The fixture’s chapters, block quote and list can be corrected and proof correctly.</li>
+<li>No model output enters manuscript text without a recorded human decision. Each machine proposal records Scope, Perspective, provider, model, version and configuration. Critique stays separate from proposal, and rejection leaves the text unchanged.</li>
+</ul>
+</div></section>
+
+<section class="band" id="slice"><div class="doc">
+<h2>9. First slice: make approval trustworthy before making it prettier</h2>
+<div class="callout"><b>Why first.</b> Every later improvement leads the author to “Approve”. Today an approval can make a book permanently unproofable, the error that follows is hidden, and the Ecology profile can’t be proofed at all. A nicer editor on top of that is a nicer path to a dead end.</div>
+<h3>Scope</h3>
+<ol>
+<li><b>Compositor, B-A.</b> In <code>rebuild_proof</code>, bind <code>bundle</code> before the build and report the inner refusal code and message.</li>
+<li><b>Compositor, B-C.</b> Make <code>validate_proposal</code> dry-run the editorial bundle build and capability check against the proposed N+1, and refuse with a typed reason.</li>
+<li><b>Compositor, B-B.</b> Have <code>EditorialLocalJob</code> build and pass generated-layout, section and furniture plans, reusing the builders the source-derived proof path already uses.</li>
+<li><b>Hermeneia.</b> Readiness requires a passing proof dry-run, refusals show their real reason in author language, and env var names move out of the author view.</li>
+</ol>
+<h3>Out of scope</h3>
+<p>UI redesign, #275, structure operations, model assistance, any private manuscript text, merging, deployment.</p>
+<h3>How it would run</h3>
+<ul>
+<li>Compositor changes on a new branch in <code>publication-compositor</code>. This session may push only <code>claude/great-faraday-dre11k</code>, so that branch needs your permission (D4). Hermeneia changes go on <code>claude/great-faraday-dre11k</code>. No pull request or merge unless you ask.</li>
+<li>Changes are additive with no schema migration. Changing <code>validate_proposal</code> semantics may need a facade version bump, which Hermeneia’s pin will make explicit rather than silent.</li>
+<li>Verification: Compositor unit and Typst integration tests, Hermeneia authoring tests, and a browser rerun of the fixture with a furniture profile, with screenshots.</li>
+</ul>
+</div></section>
+
+<section class="band" id="decisions"><div class="doc">
+<h2>10. Decisions: the editor question is the one that shapes everything after the first slice</h2>
+<table class="t stack"><thead><tr><th>ID</th><th>Decision</th><th>Why it matters</th><th>Recommendation</th></tr></thead><tbody>
+<tr><td>D1</td><td>Editor authority: is #275’s draft a lawful pre-edition layer, and how does it reach Compositor?</td><td>Two editors conflict with §1 and the brief</td><td>One editor: the #275 surface, whose drafts become Compositor proposals. The S1 drawer becomes review only. Record as an ADR.</td></tr>
+<tr><td>D2</td><td>Storage authority for publication, authoring and draft data</td><td>Backup claims and restore depend on it</td><td>Update <code>15_Storage.md</code> and the bundle specification before more data accrues; drafts go in <code>hermeneia.db</code> or a declared bundle component.</td></tr>
+<tr><td>D3</td><td>#275 merge path</td><td>B-E and B-F are user-facing</td><td>Don’t merge as is. Fix B-E, B-F, B-J and B-K, then merge in line with D1.</td></tr>
+<tr><td>D4</td><td>Compositor facade changes for the trust slice, and a branch to push them</td><td>Touches canonical publication semantics</td><td>Approve, on a new branch you name.</td></tr>
+<tr><td>D5</td><td>Who owns the authored-root contract (#274)</td><td>Blank manuscripts can’t be proofed without it</td><td>Compositor.</td></tr>
+<tr><td>D6</td><td>Editorial assistance policy</td><td>“No unreviewed AI prose” must hold structurally</td><td>Proposals only, with full lineage; close #251 first.</td></tr>
+<tr><td>D7</td><td>Recovery for works stuck by B-C</td><td>Ledger history is immutable</td><td>An appended “restore parent” decision, or a new work that supersedes and links the old; never deletion.</td></tr>
+<tr><td>D8</td><td>CI runners</td><td>Nothing is checked on push today</td><td>Restore Compositor runners and add Hermeneia Actions.</td></tr>
+<tr><td>D9</td><td>Refresh <code>IMPLEMENTATION_STATUS.md</code></td><td>The current record misleads</td><td>Yes, with dated facts from this report.</td></tr>
+<tr><td>D10</td><td>Ratify or amend the authoring architecture v0</td><td>It governs by convention only</td><td>Ratify as an ADR together with D1.</td></tr>
+<tr><td>D11</td><td>Where the Ecology proof check runs</td><td>The private source must stay out of GitHub</td><td>Your machine or an approved private store; record non-content metadata only.</td></tr>
+<tr><td>D12</td><td>Commit this report to the repository</td><td>Keeps the reconciliation with the history</td><td>Optional: a non-content version under <code>docs/</code> on the session branch.</td></tr>
+</tbody></table>
+</div></section>
+</main>
+
+<footer class="band"><div class="doc">
+<p>Method: both repositories were read at the heads in section 1. Each build ran in an isolated scratch directory in this cloud session, driven through Chromium with Playwright. Supporting scripts and raw screenshots live in the session scratchpad and will not outlast the session; this page keeps the screenshots. No product code, manuscript, workspace or repository state was changed.</p>
+</div></footer>
+
+<div id="lb" role="dialog" aria-modal="true" aria-label="Enlarged screenshot"><img alt=""></div>
+
+<script>
+{
+  const lb = document.getElementById('lb');
+  const big = lb.querySelector('img');
+  let last = null;
+  const close = () => { lb.classList.remove('on'); big.removeAttribute('src'); if (last) last.focus(); };
+  for (const b of document.querySelectorAll('figure button')) {
+    b.addEventListener('click', () => {
+      const img = b.querySelector('img');
+      last = b;
+      big.src = img.src;
+      big.alt = img.alt;
+      lb.classList.add('on');
+      lb.tabIndex = -1;
+      lb.focus();
+    });
+  }
+  lb.addEventListener('click', close);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && lb.classList.contains('on')) close(); });
+}
+</script>
+</body>
+</html>
