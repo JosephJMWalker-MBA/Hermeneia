@@ -7,6 +7,14 @@ produced by Compositor code running in a separate configured process
 (``compositor_runner.py``) and stored here byte for byte.
 
 HISTORY IS IMMUTABLE; THE CURRENT WORK IS REVISABLE.
+
+Publication transitions are promoted, never patched: Compositor assesses the
+exact candidate an approval would create, and — when the proof toolchain is
+configured — proofs it, before Hermeneia records the accepted outcome and its
+proof in one transaction. A failed transition records a refused outcome and
+leaves the head at the last known-good version. Recovery is an explicit,
+human-decided restoration of the head to an earlier accepted version; nothing is
+deleted.
 """
 from __future__ import annotations
 
@@ -25,7 +33,7 @@ from typing import Any
 
 from ..storage.schema_guard import connect_workspace
 from ..workspace.identity import ensure_workspace_identity, read_workspace_id
-from . import store
+from . import readiness, store
 from .store import canonical_json, sha256_bytes
 
 RUNNER_PATH = Path(__file__).with_name("compositor_runner.py")
@@ -52,7 +60,9 @@ class AuthoringError(Exception):
     stage: str | None = None
 
     def payload(self) -> dict:
-        body = {"error": self.message, "code": self.code, "findings": self.findings}
+        body = {"error": self.message, "code": self.code, "findings": self.findings,
+                "explained_findings": readiness.explain_all(
+                    self.findings or [{"code": self.code, "message": self.message}])}
         if self.stage:
             body["stage"] = self.stage
         return body
@@ -445,8 +455,8 @@ def _publication_root(db_path: Path) -> Path:
 # ── Current state (read-only) ────────────────────────────────────────────────
 
 
-def _runner_request(conn: sqlite3.Connection, db_path: Path, work: dict, operation: str, **extra) -> dict:
-    history = [
+def _history_items(conn: sqlite3.Connection, lineage: list[dict]) -> list[dict]:
+    return [
         {
             "record_path": store.artifact_relpath(conn, item["record_artifact_sha256"]),
             "record_sha256": item["record_artifact_sha256"],
@@ -454,18 +464,35 @@ def _runner_request(conn: sqlite3.Connection, db_path: Path, work: dict, operati
             "idempotency_key": item["idempotency_key"],
             "receipt_sha256": item["receipt_artifact_sha256"],
         }
-        for item in store.accepted_chain(conn, work["id"])
+        for item in lineage
     ]
-    pin = json.loads(work["facade_pin_json"])
+
+
+def _runner_request(conn: sqlite3.Connection, db_path: Path, work: dict, operation: str, *,
+                    lineage: list[dict] | None = None, **extra) -> dict:
+    """A runner request replaying the active lineage (or an explicit one) from C0."""
+    if lineage is None:
+        _head, lineage = store.active_lineage(conn, work)
+    pin = store.effective_facade_pin(conn, work)
     return {
         "operation": operation,
         "work_dir": str(store.work_dir(db_path, work["id"])),
         "inputs": json.loads(work["inputs_json"]),
         "expected_renderer_environment_sha256": work["renderer_environment_sha256"],
         "expected_facade_sha256": pin.get("facade_sha256"),
-        "history": history,
+        "history": _history_items(conn, lineage),
         **extra,
     }
+
+
+def _current_head(conn: sqlite3.Connection, work: dict) -> str:
+    head, _lineage = store.active_lineage(conn, work)
+    return head
+
+
+def _proof_toolchain_ready(config: CompositorConfig, work: dict) -> bool:
+    """Whether a candidate can be proofed before promotion."""
+    return bool(config.typst) and bool(json.loads(work["inputs_json"]).get("fonts"))
 
 
 def _require_work(conn: sqlite3.Connection) -> dict:
@@ -502,13 +529,14 @@ def verify_history(db_path: str | Path, *, config: CompositorConfig) -> dict:
     try:
         work = _require_work(conn)
         snapshot = _inspect(conn, db_path, work, config)
+        expected_head, lineage = store.active_lineage(conn, work)
         chain = store.accepted_chain(conn, work["id"])
     finally:
         conn.close()
-    expected_head = chain[-1]["result_version_ref"] if chain else work["root_version_ref"]
     if snapshot["current_version_ref"] != expected_head:
-        raise AuthoringError("HISTORY_HEAD_MISMATCH", "Replayed head differs from the recorded accepted chain.", 502)
-    return {"work_id": work["id"], "current_version_ref": snapshot["current_version_ref"], "accepted_versions": len(chain)}
+        raise AuthoringError("HISTORY_HEAD_MISMATCH", "Replayed head differs from the recorded timeline.", 502)
+    return {"work_id": work["id"], "current_version_ref": snapshot["current_version_ref"],
+            "accepted_versions": len(chain), "active_lineage_length": len(lineage)}
 
 
 def projection(db_path: str | Path, *, config: CompositorConfig) -> dict:
@@ -532,11 +560,35 @@ def projection(db_path: str | Path, *, config: CompositorConfig) -> dict:
                     "preparation": {"missing_configuration": config.missing_preparation_configuration(),
                                     "candidates": candidates,
                                     "operation": preparation_job.status(db_path)}}
-        snapshot = _inspect(conn, db_path, work, config)
+        history_error: dict | None = None
+        snapshot: dict | None = None
+        capabilities: list[str] = []
+        assessment: dict | None = None
+        try:
+            result = call_runner(config, _runner_request(conn, db_path, work, "assess"))
+            if result.get("status") != "ok":
+                raise _refusal(result, "HISTORY_NOT_VERIFIED", "Compositor could not reconstruct this work's history.")
+            snapshot = _envelope_payload(result["snapshot"])
+            capabilities = list(result.get("capabilities") or [])
+            assessment = result.get("assessment_summary")
+        except AuthoringError as exc:
+            # Keep the work visible: readiness names what is blocked and why,
+            # and the recorded history stays inspectable without Compositor.
+            history_error = {"code": exc.code, "message": exc.message, "ids": [],
+                             "findings": exc.findings}
+        head, lineage = store.active_lineage(conn, work)
         chain = store.accepted_chain(conn, work["id"])
-        versions = [{"version_ref": work["root_version_ref"], "label": "C0 (source-derived root)", "units": _version_units(conn, db_path, work, work["root_version_ref"])}]
-        for index, item in enumerate(chain, start=1):
-            versions.append({"version_ref": item["result_version_ref"], "label": f"N+{index}", "units": _version_units(conn, db_path, work, item["result_version_ref"])})
+        events = store.work_events(conn, work["id"])
+        lineage_refs = {item["result_version_ref"] for item in lineage}
+        versions = [{"version_ref": work["root_version_ref"], "label": "C0 (source-derived root)",
+                     "parent_version_ref": None, "state": "current" if head == work["root_version_ref"] else "active",
+                     "units": _version_units(conn, db_path, work, work["root_version_ref"])}]
+        for item in chain:
+            ref = item["result_version_ref"]
+            state = "current" if ref == head else ("active" if ref in lineage_refs else "set_aside")
+            versions.append({"version_ref": ref, "label": f"N+{item['chain_index'] + 1}",
+                             "parent_version_ref": item["expected_parent_ref"], "state": state,
+                             "units": _version_units(conn, db_path, work, ref)})
         drafts = store.rows(conn, "SELECT * FROM authoring_drafts WHERE work_id = ? ORDER BY created_at, id", (work["id"],))
         proposals = store.rows(
             conn,
@@ -561,59 +613,105 @@ def projection(db_path: str | Path, *, config: CompositorConfig) -> dict:
     finally:
         conn.close()
 
-    current_ref = snapshot["current_version_ref"]
+    for proposal in proposals:
+        proposal["explained_findings"] = readiness.explain_all(json.loads(proposal["validation_json"]).get("findings"))
+    for outcome in outcomes:
+        outcome["explained_findings"] = readiness.explain_all(json.loads(outcome["findings_json"]))
+    label_by_ref = {v["version_ref"]: v["label"] for v in versions}
+    current_ref = snapshot["current_version_ref"] if snapshot else head
+    if snapshot is not None and current_ref != head:
+        history_error = {"code": "HISTORY_HEAD_MISMATCH", "ids": [current_ref, head],
+                         "message": "Replayed head differs from the recorded timeline."}
     latest_drafts: dict[tuple[str, str], dict] = {}
     for draft in drafts:
         latest_drafts[(draft["unit_id"], draft["parent_version_ref"])] = draft
     units = []
-    for unit in snapshot["units"]:
+    for unit in (snapshot["units"] if snapshot and history_error is None else []):
         origin = unit.get("source_content_id")
-        lineage = []
+        unit_lineage = []
         for version in versions:
+            if version["state"] == "set_aside":
+                continue
             match = next((u for u in (version["units"] or []) if (u.get("source_content_id") or u.get("id")) == origin), None)
             if match is not None:
-                lineage.append({"version_ref": version["version_ref"], "label": version["label"], "unit_id": match["id"], "text": match["text"]})
+                unit_lineage.append({"version_ref": version["version_ref"], "label": version["label"], "unit_id": match["id"], "text": match["text"]})
         draft = latest_drafts.get((unit["id"], current_ref))
         units.append({
             **unit,
             "editable": not unit.get("locked"),
             "not_editable_reason": "Locked by Compositor (unsupported content)." if unit.get("locked") else None,
             "origin_ref": origin,
-            "lineage": lineage,
+            "lineage": unit_lineage,
             "draft": draft["draft_text"] if draft else None,
             "reader_correspondence": {"status": READER_BRIDGE_STATUS, "note": READER_BRIDGE_NOTE},
         })
     latest_proof = proofs[-1] if proofs else None
-    last_verified = next((p for p in reversed(proofs) if p["status"] == "verified"), None)
+    # A restored version keeps the proof that was promoted with it; only when the
+    # current version has none is the most recent proof of another version shown.
+    last_verified = next(
+        (p for p in reversed(proofs) if p["status"] == "verified" and p["version_ref"] == current_ref),
+        next((p for p in reversed(proofs) if p["status"] == "verified"), None),
+    )
+    ready = readiness.compute(
+        history_error=history_error,
+        capabilities=capabilities,
+        assessment=assessment,
+        has_accepted_version=current_ref != work["root_version_ref"],
+        typst_configured=bool(config.typst),
+        work_has_fonts=bool(json.loads(work["inputs_json"]).get("fonts")),
+    )
     return {
         "attached": True,
         "compositor_configured": config.configured,
+        "history_verified": history_error is None,
+        "history_error": history_error,
         "work": {
             "id": work["id"], "label": work["label"], "synthetic": bool(work["synthetic"]),
             "root_version_ref": work["root_version_ref"], "work_root": json.loads(work["work_root_json"]),
             "attached_by": work["attached_by"], "attached_at": work["attached_at"],
         },
         "current_version_ref": current_ref,
-        "current_version_label": "C0 (source-derived root)" if not chain else f"N+{len(chain)}",
-        "supported_operations": list(snapshot.get("supported_operations") or []),
+        "current_version_label": label_by_ref.get(current_ref, current_ref),
+        "supported_operations": list((snapshot or {}).get("supported_operations") or []),
+        "capabilities": capabilities,
+        "publication_assessment": assessment,
+        "readiness": ready,
+        "can_reattest": bool(history_error and history_error["code"] == "RUNNER_FACADE_PIN_MISMATCH"),
         "units": units,
-        "versions": [{"version_ref": v["version_ref"], "label": v["label"]} for v in versions],
+        "versions": [{key: v[key] for key in ("version_ref", "label", "parent_version_ref", "state")} for v in versions],
+        "events": [
+            {key: event[key] for key in ("id", "event_index", "kind", "prior_head_ref", "target_version_ref",
+                                         "actor", "rationale", "created_at")}
+            | {"target_label": label_by_ref.get(event["target_version_ref"] or ""),
+               "prior_label": label_by_ref.get(event["prior_head_ref"])}
+            for event in events
+        ],
         "proposals": proposals,
         "outcomes": outcomes,
         "proofs": proofs,
-        "proof_state": _proof_state(latest_proof, last_verified, current_ref),
+        "proof_state": _proof_state(latest_proof, last_verified, current_ref, label_by_ref),
     }
 
 
-def _proof_state(latest: dict | None, last_verified: dict | None, current_ref: str) -> dict:
+def _proof_state(latest: dict | None, last_verified: dict | None, current_ref: str,
+                 labels: dict[str, str] | None = None) -> dict:
     if last_verified is None:
-        state = {"status": "none", "message": "No verified proof yet."}
-    elif last_verified["version_ref"] == current_ref:
-        state = {"status": "current", "message": "Proof matches the current accepted version.", "proof_id": last_verified["id"]}
+        return _proof_attempt({"status": "none", "message": "No verified proof yet."}, latest, current_ref)
+    label = (labels or {}).get(last_verified["version_ref"], last_verified["version_ref"])
+    state = {"proof_id": last_verified["id"], "proof_version_ref": last_verified["version_ref"],
+             "proof_version_label": label}
+    if last_verified["version_ref"] == current_ref:
+        state |= {"status": "current", "message": "Proof matches the current accepted version."}
     else:
-        state = {"status": "stale", "message": "Proof shows an earlier version.", "proof_id": last_verified["id"], "proof_version_ref": last_verified["version_ref"]}
+        state |= {"status": "stale", "message": f"Proof shows {label}, not the current version."}
+    return _proof_attempt(state, latest, current_ref)
+
+
+def _proof_attempt(state: dict, latest: dict | None, current_ref: str) -> dict:
     if latest is not None and latest["status"] != "verified" and latest["version_ref"] == current_ref:
-        state["last_attempt"] = {"status": latest["status"], "message": PROOF_NOT_UPDATED, "findings": json.loads(latest["findings_json"])}
+        findings = json.loads(latest["findings_json"])
+        state["last_attempt"] = {"status": latest["status"], "message": PROOF_NOT_UPDATED, "findings": findings,
+                                 "explained_findings": readiness.explain_all(findings)}
     return state
 
 
@@ -730,7 +828,8 @@ def propose(db_path: str | Path, *, unit_id: str, parent_version_ref: str, new_t
             tuple(proposal.values()),
         )
         conn.commit()
-        return {**proposal, "findings": result.get("findings") or []}
+        findings = result.get("findings") or []
+        return {**proposal, "findings": findings, "explained_findings": readiness.explain_all(findings)}
     finally:
         conn.close()
 
@@ -815,29 +914,82 @@ def submit(db_path: str | Path, *, decision_id: str, config: CompositorConfig) -
         )
         conn.commit()
 
-        result = call_runner(config, _runner_request(conn, db_path, work, "apply", record=record,
-                             expected_parent_ref=proposal["parent_version_ref"], idempotency_key=idempotency_key))
-        outcome = {"id": _new_id("outcome"), "request_id": request_row["id"], "work_id": work["id"],
-                   "chain_index": None, "receipt_artifact_sha256": None, "version_artifact_sha256": None,
-                   "ledger_artifact_sha256": None, "overlay_artifact_sha256": None, "result_version_ref": None,
-                   "result_version_sha256": None, "findings_json": canonical_json(result.get("findings") or []),
-                   "created_at": _now()}
-        accepted_payload = result.get("accepted") if result.get("status") == "ok" else None
-        if accepted_payload and not result.get("idempotent_replay"):
-            receipt = json.loads(accepted_payload["receipt_json"])
-            if (receipt["parent_version_ref"] != proposal["parent_version_ref"]
-                    or receipt["idempotency_key"] != idempotency_key
-                    or receipt["approved_revision_ids"] != [record["id"]]):
-                raise AuthoringError("COMPOSITOR_STALE_RESPONSE", "Receipt does not bind this request.", 502)
+        proof_required = _proof_toolchain_ready(config, work)
+        with tempfile.TemporaryDirectory(prefix="hermeneia-candidate-") as tmp:
+            extra = {"candidate_proof_dir": str(Path(tmp) / "proof"),
+                     "typst_executable": config.typst} if proof_required else {}
+            result = call_runner(config, _runner_request(conn, db_path, work, "apply", record=record,
+                                 expected_parent_ref=proposal["parent_version_ref"],
+                                 idempotency_key=idempotency_key, **extra))
+            return _record_outcome(conn, db_path, work, proposal, record, request_row, idempotency_key,
+                                   result, proof_required=proof_required, now=now)
+    finally:
+        conn.close()
+
+
+def _refused_finding(code: str, message: str, ids: list[str] | None = None) -> dict:
+    return {"code": code, "message": message, "ids": ids or []}
+
+
+def _record_outcome(conn, db_path: Path, work: dict, proposal: dict, record: dict, request_row: dict,
+                    idempotency_key: str, result: dict, *, proof_required: bool, now: str) -> dict:
+    """Promote an accepted candidate atomically, or record why it was not promoted.
+
+    The head moves only when Compositor accepted the candidate, its successor is
+    still built on the current head, and — when the proof toolchain is
+    configured and the candidate is publishable — its proof verified. The
+    accepted outcome and that proof are written in one transaction; anything
+    else is a refused outcome and the last known-good head stays current.
+    """
+    outcome = {"id": _new_id("outcome"), "request_id": request_row["id"], "work_id": work["id"],
+               "chain_index": None, "receipt_artifact_sha256": None, "version_artifact_sha256": None,
+               "ledger_artifact_sha256": None, "overlay_artifact_sha256": None, "result_version_ref": None,
+               "result_version_sha256": None, "findings_json": canonical_json(result.get("findings") or []),
+               "created_at": _now()}
+    proof_row: dict | None = None
+    verified_proof: tuple[dict, bytes] | None = None
+    accepted_payload = result.get("accepted") if result.get("status") == "ok" else None
+    refusal: list[dict] | None = None
+    if accepted_payload and not result.get("idempotent_replay"):
+        receipt = json.loads(accepted_payload["receipt_json"])
+        if (receipt["parent_version_ref"] != proposal["parent_version_ref"]
+                or receipt["idempotency_key"] != idempotency_key
+                or receipt["approved_revision_ids"] != [record["id"]]):
+            raise AuthoringError("COMPOSITOR_STALE_RESPONSE", "Receipt does not bind this request.", 502)
+        result_ref = "editorial:" + receipt["result_version_sha256"]
+        if "candidate_assessment" not in (result.get("capabilities") or []):
+            refusal = [_refused_finding(
+                "ASSESSMENT_UNSUPPORTED",
+                "The configured Compositor cannot assess whether this candidate stays publishable; "
+                "it was not promoted.")]
+        elif proof_required:
+            proof_status = result.get("candidate_proof_status")
+            if proof_status == "verified":
+                proof = _envelope_payload(result["candidate_proof"])
+                pdf = Path(proof["output_path"]).read_bytes()
+                if sha256_bytes(pdf) != proof.get("pdf_sha256") or proof.get("version_sha256") != receipt["result_version_sha256"]:
+                    raise AuthoringError("COMPOSITOR_STALE_RESPONSE", "Candidate proof does not bind this version.", 502)
+                verified_proof = (proof, pdf)
+            elif proof_status != "skipped":
+                evidence = []
+                if result.get("candidate_proof"):
+                    evidence.append(store.store_artifact(
+                        conn, db_path, work["id"], "candidate_proof_result",
+                        result["candidate_proof"]["payload_json"].encode("utf-8"), now=now))
+                refusal = [_refused_finding(
+                    "CANDIDATE_PROOF_NOT_VERIFIED",
+                    "Compositor accepted the candidate, but its proof did not verify; it was not promoted.",
+                    evidence), *(result.get("candidate_proof_findings") or [])]
+        if refusal is None:
             conn.execute("BEGIN IMMEDIATE")
             chain = store.accepted_chain(conn, work["id"])
-            head = chain[-1]["result_version_ref"] if chain else work["root_version_ref"]
+            head = _current_head(conn, work)
             if head != proposal["parent_version_ref"]:
                 conn.rollback()
-                outcome.update(status="refused", findings_json=canonical_json([{
-                    "code": "EDITORIAL_JOB_STALE_PARENT",
-                    "message": "Another revision was accepted first; this request's parent is no longer current.",
-                    "ids": [proposal["parent_version_ref"], head]}]))
+                refusal = [_refused_finding(
+                    "EDITORIAL_JOB_STALE_PARENT",
+                    "Another change moved the manuscript first; this request's parent is no longer current.",
+                    [proposal["parent_version_ref"], head])]
             else:
                 outcome.update(
                     status="accepted", chain_index=len(chain),
@@ -845,21 +997,40 @@ def submit(db_path: str | Path, *, decision_id: str, config: CompositorConfig) -
                     version_artifact_sha256=store.store_artifact(conn, db_path, work["id"], "version", accepted_payload["version_json"].encode("utf-8"), now=now),
                     ledger_artifact_sha256=store.store_artifact(conn, db_path, work["id"], "ledger", accepted_payload["ledger_json"].encode("utf-8"), now=now),
                     overlay_artifact_sha256=store.store_artifact(conn, db_path, work["id"], "overlay", accepted_payload["overlay_json"].encode("utf-8"), now=now),
-                    result_version_ref="editorial:" + receipt["result_version_sha256"],
+                    result_version_ref=result_ref,
                     result_version_sha256=receipt["result_version_sha256"],
                 )
-        else:
-            outcome["status"] = "refused" if result.get("status") in ("refused", "ok") else "error"
-        if not conn.in_transaction:
-            conn.execute("BEGIN IMMEDIATE")
+                if verified_proof is not None:
+                    proof, pdf = verified_proof
+                    proof_row = {"id": _new_id("proof"), "work_id": work["id"], "version_ref": result_ref,
+                                 "status": "verified",
+                                 "result_artifact_sha256": store.store_artifact(
+                                     conn, db_path, work["id"], "proof_result",
+                                     result["candidate_proof"]["payload_json"].encode("utf-8"), now=now),
+                                 "pdf_artifact_sha256": store.store_artifact(
+                                     conn, db_path, work["id"], "proof_pdf", pdf, suffix=".pdf", now=now),
+                                 "references_json": canonical_json(proof.get("references") or []),
+                                 "findings_json": "[]", "created_at": now}
+        if refusal is not None:
+            outcome.update(status="refused", findings_json=canonical_json(refusal))
+    else:
+        outcome["status"] = "refused" if result.get("status") in ("refused", "ok") else "error"
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    conn.execute(
+        f"INSERT INTO authoring_outcomes ({', '.join(outcome)}) VALUES ({', '.join('?' for _ in outcome)})",
+        tuple(outcome.values()),
+    )
+    if proof_row is not None and outcome["status"] == "accepted":
         conn.execute(
-            f"INSERT INTO authoring_outcomes ({', '.join(outcome)}) VALUES ({', '.join('?' for _ in outcome)})",
-            tuple(outcome.values()),
+            f"INSERT INTO authoring_proofs ({', '.join(proof_row)}) VALUES ({', '.join('?' for _ in proof_row)})",
+            tuple(proof_row.values()),
         )
-        conn.commit()
-        return outcome
-    finally:
-        conn.close()
+    conn.commit()
+    out = {**outcome, "explained_findings": readiness.explain_all(json.loads(outcome["findings_json"]))}
+    if proof_row is not None and outcome["status"] == "accepted":
+        out["proof"] = {"id": proof_row["id"], "status": "verified", "version_ref": proof_row["version_ref"]}
+    return out
 
 
 # ── Proof ──────────────────────────────────────────────────────────────────
@@ -871,8 +1042,7 @@ def build_proof(db_path: str | Path, *, config: CompositorConfig) -> dict:
     conn = _conn_rw(db_path)
     try:
         work = _require_work(conn)
-        chain = store.accepted_chain(conn, work["id"])
-        current_ref = chain[-1]["result_version_ref"] if chain else work["root_version_ref"]
+        current_ref = _current_head(conn, work)
         with tempfile.TemporaryDirectory(prefix="hermeneia-proof-") as tmp:
             result = call_runner(config, _runner_request(conn, db_path, work, "proof",
                                  output_dir=str(Path(tmp) / "out"), typst_executable=config.typst or "typst"))
@@ -902,7 +1072,9 @@ def build_proof(db_path: str | Path, *, config: CompositorConfig) -> dict:
         conn.commit()
         out = {**row, "references": json.loads(row["references_json"]), "findings": json.loads(row["findings_json"])}
         if row["status"] != "verified":
-            out["message"] = PROOF_NOT_UPDATED if chain else "No accepted version to proof yet."
+            out["message"] = (PROOF_NOT_UPDATED if current_ref != work["root_version_ref"]
+                              else "No accepted version to proof yet.")
+            out["explained_findings"] = readiness.explain_all(out["findings"])
         return out
     finally:
         conn.close()
@@ -917,5 +1089,114 @@ def proof_pdf(db_path: str | Path, proof_id: str) -> bytes:
         if row is None or not row["pdf_artifact_sha256"]:
             raise AuthoringError("NO_PROOF_PDF", "No verified PDF for that proof.", 404)
         return store.read_artifact(conn, Path(db_path), row["pdf_artifact_sha256"])
+    finally:
+        conn.close()
+
+
+# ── Recovery and facade re-attestation (append-only governance events) ─────
+
+
+def _record_event(conn, work: dict, *, kind: str, prior_head: str, target: str | None,
+                  pin: dict | None, actor: str, rationale: str, evidence: dict) -> dict:
+    """Append one work event if the timeline has not moved since it was checked."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        head = _current_head(conn, work)
+        if head != prior_head:
+            raise AuthoringError("HEAD_MOVED", "The manuscript changed while this was being checked; review again.", 409)
+        events = store.work_events(conn, work["id"])
+        row = {
+            "id": _new_id("event"), "work_id": work["id"], "event_index": len(events), "kind": kind,
+            "after_chain_count": len(store.accepted_chain(conn, work["id"])),
+            "prior_head_ref": prior_head, "target_version_ref": target,
+            "facade_pin_json": canonical_json(pin) if pin is not None else None,
+            "actor": actor, "rationale": rationale, "evidence_json": canonical_json(evidence), "created_at": _now(),
+        }
+        conn.execute(
+            f"INSERT INTO publication_work_events ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",
+            tuple(row.values()),
+        )
+        conn.commit()
+    except BaseException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    return row
+
+
+def restore_head(db_path: str | Path, *, target_version_ref: str, rationale: str, actor: str,
+                 config: CompositorConfig) -> dict:
+    """Make an earlier accepted version (or C0) current again, without deleting anything.
+
+    The target's lineage is replayed through Compositor first, so the restored
+    head is a version Compositor still reconstructs byte for byte. Versions after
+    it stay preserved and inspectable as set aside; a later restoration can bring
+    any of them back.
+    """
+    if not rationale.strip():
+        raise AuthoringError("RATIONALE_REQUIRED", "A rationale is required to restore an earlier version.")
+    db_path = Path(db_path)
+    conn = _conn_rw(db_path)
+    try:
+        work = _require_work(conn)
+        head = _current_head(conn, work)
+        accepted = store.accepted_chain(conn, work["id"])
+        known = {work["root_version_ref"], *(row["result_version_ref"] for row in accepted)}
+        if target_version_ref not in known:
+            raise AuthoringError("UNKNOWN_VERSION", "That version is not part of this work's accepted history.", 404)
+        if target_version_ref == head:
+            raise AuthoringError("ALREADY_CURRENT", "That version is already the current manuscript.", 409)
+        lineage = store.lineage_to(work["root_version_ref"], accepted, target_version_ref)
+        result = call_runner(config, _runner_request(conn, db_path, work, "inspect", lineage=lineage))
+        if result.get("status") != "ok":
+            raise _refusal(result, "HISTORY_NOT_VERIFIED", "Compositor could not reconstruct that version.")
+        snapshot = _envelope_payload(result["snapshot"])
+        if snapshot["current_version_ref"] != target_version_ref:
+            raise AuthoringError("HISTORY_HEAD_MISMATCH", "Compositor reconstructed a different version.", 502)
+        evidence = {"replayed_items": len(lineage), "verified_version_ref": snapshot["current_version_ref"],
+                    "facade_sha256": result["pin"]["facade_sha256"]}
+        return _record_event(conn, work, kind=store.EVENT_HEAD_RESTORED, prior_head=head,
+                             target=target_version_ref, pin=None, actor=actor, rationale=rationale,
+                             evidence=evidence)
+    finally:
+        conn.close()
+
+
+def reattest_facade(db_path: str | Path, *, rationale: str, actor: str, config: CompositorConfig) -> dict:
+    """Accept the installed Compositor facade for this work only if it reproduces every version.
+
+    Every accepted version's lineage is replayed under the installed facade and
+    must reproduce its stored receipts byte for byte. If any differs, nothing is
+    recorded and the work stays pinned to the facade that produced its history.
+    """
+    if not rationale.strip():
+        raise AuthoringError("RATIONALE_REQUIRED", "A rationale is required to re-verify the work.")
+    db_path = Path(db_path)
+    conn = _conn_rw(db_path)
+    try:
+        work = _require_work(conn)
+        head = _current_head(conn, work)
+        accepted = store.accepted_chain(conn, work["id"])
+        parents = {row["expected_parent_ref"] for row in accepted}
+        leaves = [row["result_version_ref"] for row in accepted if row["result_version_ref"] not in parents]
+        histories = [_history_items(conn, store.lineage_to(work["root_version_ref"], accepted, leaf))
+                     for leaf in leaves] or [[]]
+        request = _runner_request(conn, db_path, work, "attest", lineage=[], histories=histories)
+        request.pop("expected_facade_sha256", None)
+        result = call_runner(config, request)
+        if result.get("status") != "ok":
+            raise _refusal(result, "HISTORY_NOT_VERIFIED",
+                           "The installed Compositor does not reproduce this work's accepted history; "
+                           "the work stays pinned to the Compositor that produced it.")
+        previous = store.effective_facade_pin(conn, work)
+        if result["pin"]["facade_sha256"] == previous.get("facade_sha256"):
+            raise AuthoringError("ALREADY_ATTESTED", "The installed Compositor is already the attested one.", 409)
+        if "candidate_assessment" not in (result.get("capabilities") or []):
+            raise AuthoringError("ASSESSMENT_UNSUPPORTED",
+                                 "The installed Compositor cannot assess publication candidates.", 409)
+        evidence = {"previous_facade_sha256": previous.get("facade_sha256"),
+                    "replayed": result.get("replayed") or [], "capabilities": result.get("capabilities") or []}
+        return _record_event(conn, work, kind=store.EVENT_FACADE_REATTESTED, prior_head=head, target=None,
+                             pin=result["pin"], actor=actor, rationale=rationale, evidence=evidence)
     finally:
         conn.close()

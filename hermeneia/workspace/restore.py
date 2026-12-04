@@ -75,9 +75,11 @@ _BLUEPRINT_PROPOSAL_REASON = ("Blueprint proposal acceptances are not covered by
 
 # Required capabilities this restorer can reconstruct (see export.py).
 _PUBLICATION_CAPABILITY = "publication-authoring-v0"
+_PUBLICATION_LINEAGE_CAPABILITY = "publication-authoring-lineage-v1"
+_PUBLICATION_EVENTS_TABLE = "publication_work_events"
 _PUBLICATION_PREFIX = "publication/"
 SUPPORTED_CAPABILITIES = frozenset({
-    _PUBLICATION_CAPABILITY, _PERSPECTIVE_EXECUTION_CAPABILITY, _ACHIEVEMENT_AWARD_CAPABILITY,
+    _PUBLICATION_CAPABILITY, _PUBLICATION_LINEAGE_CAPABILITY, _PERSPECTIVE_EXECUTION_CAPABILITY, _ACHIEVEMENT_AWARD_CAPABILITY,
     _ACCEPTED_COMPARISON_CAPABILITY, _CHAIN_CAPABILITY, _COMPILE_RECORDS_CAPABILITY,
 })
 
@@ -398,6 +400,9 @@ def _read_publication_component(root: Path, manifest: dict) -> dict[str, Any] | 
     for table in AUTHORING_TABLES:
         path = pub_dir / "tables" / f"{table}.json"
         tables[table] = json.loads(path.read_text()) if path.is_file() else []
+    lineage_declared = _PUBLICATION_LINEAGE_CAPABILITY in (manifest.get("required_capabilities") or [])
+    if bool(tables[_PUBLICATION_EVENTS_TABLE]) != lineage_declared:
+        raise RestoreError("publication lineage events and their capability declaration disagree")
     files: dict[str, Path] = {}
     for rel in listed:
         if rel.startswith("publication/files/"):
@@ -441,19 +446,48 @@ def _validate_publication_closure(tables: dict[str, list[dict]], files: dict[str
     )
     if [row["chain_index"] for row in accepted] != list(range(len(accepted))):
         raise RestoreError("accepted-version chain is not contiguous")
-    parent = works[0]["root_version_ref"]
+    root_ref = works[0]["root_version_ref"]
+    events = sorted(tables[_PUBLICATION_EVENTS_TABLE], key=lambda row: row["event_index"])
+    if [row["event_index"] for row in events] != list(range(len(events))):
+        raise RestoreError("publication work events are not contiguous")
+    restorations = [row for row in events if row["kind"] == "head_restored"]
+    for event in events:
+        if event["work_id"] != work_id:
+            raise RestoreError("publication work event belongs to a different work")
+        if event["kind"] not in ("head_restored", "facade_reattested"):
+            raise RestoreError(f"unknown publication work event kind: {event['kind']}")
+        if not 0 <= int(event["after_chain_count"]) <= len(accepted):
+            raise RestoreError("publication work event lies outside the accepted timeline")
+    # Replay the timeline: every accepted outcome's parent must be the head at the
+    # moment it was accepted, and every restoration must name an existing version.
+    head = root_ref
+    known = {root_ref}
+    position = 0
+
+    def _restore_until(count: int) -> None:
+        nonlocal head, position
+        while position < len(restorations) and restorations[position]["after_chain_count"] <= count:
+            target = restorations[position]["target_version_ref"]
+            if target not in known or restorations[position]["prior_head_ref"] != head:
+                raise RestoreError("head restoration does not close over the accepted timeline")
+            head = target
+            position += 1
+
     for row in accepted:
+        _restore_until(row["chain_index"])
         request = requests.get(row["request_id"])
         if request is None:
             raise RestoreError("accepted outcome references a missing request")
-        if request["expected_parent_ref"] != parent:
+        if request["expected_parent_ref"] != head:
             raise RestoreError("accepted-version chain does not close over its parents")
         for column, label in (("receipt_artifact_sha256", "receipt"), ("version_artifact_sha256", "version"),
                               ("ledger_artifact_sha256", "ledger"), ("overlay_artifact_sha256", "overlay")):
             _need(row[column], label)
         if row["work_id"] != work_id:
             raise RestoreError("accepted outcome belongs to a different work")
-        parent = row["result_version_ref"]
+        head = row["result_version_ref"]
+        known.add(head)
+    _restore_until(len(accepted))
     for proof in tables["authoring_proofs"]:
         if proof["result_artifact_sha256"]:
             _need(proof["result_artifact_sha256"], "proof result")

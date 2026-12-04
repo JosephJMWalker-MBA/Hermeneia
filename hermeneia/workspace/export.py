@@ -45,6 +45,11 @@ WBS_VERSION = "1.1"
 # without those components retain the existing 1.1 representation.
 WBS_AUTHORING_VERSION = "1.2"
 PUBLICATION_CAPABILITY = "publication-authoring-v0"
+# Declared only when the work has lineage events (head restorations, facade
+# re-attestations): a restorer that predates them must refuse the bundle rather
+# than silently drop the events and misreport the current manuscript.
+PUBLICATION_LINEAGE_CAPABILITY = "publication-authoring-lineage-v1"
+_PUBLICATION_EVENTS_TABLE = "publication_work_events"
 PERSPECTIVE_EXECUTION_CAPABILITY = "perspective-retained-execution-v1"
 PERSPECTIVE_EXECUTION_FILE = "study/perspective_executions.json"
 ACHIEVEMENT_AWARD_CAPABILITY = "perspective-achievement-awards-v1"
@@ -444,6 +449,8 @@ def _build_bundle_files_snapshot(
     # exact Compositor artifacts they reference, byte for byte.
     if publication:
         for table, table_rows in sorted(publication["tables"].items()):
+            if table == _PUBLICATION_EVENTS_TABLE and not table_rows:
+                continue  # absent rather than empty: bundles without events stay readable by older restorers
             content[f"publication/tables/{table}.json"] = (AUTHORED, _dumps(table_rows))
         for relpath, (role, data) in sorted(publication["files"].items()):
             content[f"publication/files/{relpath}"] = (role, data)
@@ -475,6 +482,11 @@ def _build_bundle_files_snapshot(
     }
     if publication:
         manifest["required_capabilities"] = [PUBLICATION_CAPABILITY]
+        events = publication["tables"].get(_PUBLICATION_EVENTS_TABLE) or []
+        if events:
+            manifest["required_capabilities"].append(PUBLICATION_LINEAGE_CAPABILITY)
+            manifest["required_capabilities"].sort()
+            manifest["counts"][_PUBLICATION_EVENTS_TABLE] = len(events)
         manifest["counts"]["publication_works"] = len(publication["tables"].get("publication_works", []))
         manifest["counts"]["authoring_accepted_versions"] = sum(
             1 for row in publication["tables"].get("authoring_outcomes", []) if row.get("status") == "accepted"

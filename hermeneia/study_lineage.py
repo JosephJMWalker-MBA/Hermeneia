@@ -56,6 +56,7 @@ _SPECS = {
     "authoring_requests": ("authoring_request", "Editorial application requested", "created_at", None),
     "authoring_outcomes": ("authoring_outcome", "Editorial application result", "created_at", "status"),
     "authoring_proofs": ("authoring_proof", "Publication proof result", "created_at", "status"),
+    "publication_work_events": ("publication_work_event", "Publication lineage event", "created_at", "rationale"),
 }
 _AUXILIARY = (
     "workspace_identity", "provenance", "ai_provenance",
@@ -109,6 +110,7 @@ _PARENTS = {
     "authoring_requests": (("work_id", "publication_works", False), ("decision_id", "authoring_decisions", False)),
     "authoring_outcomes": (("work_id", "publication_works", False), ("request_id", "authoring_requests", False)),
     "authoring_proofs": (("work_id", "publication_works", False),),
+    "publication_work_events": (("work_id", "publication_works", False),),
 }
 
 

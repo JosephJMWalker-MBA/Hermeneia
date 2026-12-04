@@ -151,6 +151,30 @@ def register_authoring_routes(app: Flask, db_path: Path) -> None:
         return Response(data, mimetype="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{proof_id}.pdf"'})
 
+    @app.route("/api/authoring/head", methods=["POST"])
+    def api_authoring_restore_head():
+        body = _body()
+        try:
+            return jsonify(service.restore_head(
+                db_path,
+                target_version_ref=str(body.get("version_ref") or ""),
+                rationale=str(body.get("rationale") or ""),
+                actor=_actor(body),
+                config=_config(),
+            )), 201
+        except AuthoringError as exc:
+            return _error(exc)
+
+    @app.route("/api/authoring/facade/reattest", methods=["POST"])
+    def api_authoring_reattest():
+        body = _body()
+        try:
+            return jsonify(service.reattest_facade(
+                db_path, rationale=str(body.get("rationale") or ""), actor=_actor(body), config=_config(),
+            )), 201
+        except AuthoringError as exc:
+            return _error(exc)
+
     @app.route("/api/authoring/verify")
     def api_authoring_verify():
         try:

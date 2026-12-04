@@ -15,6 +15,13 @@ Usage::
 the exact current job by replaying the stored approved revision records in
 order through ``apply_approved`` and requiring every replayed receipt to equal
 the stored receipt byte for byte. History is never reconstructed any other way.
+
+Where the facade offers candidate assessment, ``validate`` and ``apply`` report
+Compositor's judgment of the exact successor version, and ``apply`` asks
+Compositor to refuse a candidate that would make the work unproofable. Replay of
+already-accepted history never re-judges it. ``apply`` can also build the
+candidate's proof before Hermeneia decides whether to promote it; the decision
+to promote stays with Hermeneia.
 """
 from __future__ import annotations
 
@@ -24,7 +31,7 @@ import sys
 from pathlib import Path
 
 RUNNER_PROTOCOL = "hermeneia-compositor-runner/0.1"
-OPERATIONS = ("inspect", "validate", "apply", "proof", "prepare")
+OPERATIONS = ("inspect", "validate", "apply", "proof", "prepare", "assess", "attest")
 WORK_MANIFEST = "compositor-work.json"
 WORK_MANIFEST_SCHEMA = "hermeneia-compositor-work/0.1"
 
@@ -176,6 +183,26 @@ def _envelope(operation: str, payload) -> dict:
     if not report.passed:
         raise RunnerRefusal("RUNNER_ENVELOPE_INVALID", "Compositor refused its own envelope")
     return json.loads(envelope.model_dump_json())
+
+
+def capabilities(job) -> list[str]:
+    """Facade features this Compositor offers, detected rather than assumed."""
+    found = []
+    if hasattr(job, "assess_publication_candidate") and hasattr(job, "assess_current_publication"):
+        found.append("candidate_assessment")
+    return found
+
+
+def _assessment_summary(assessment) -> dict:
+    return {
+        "status": assessment.status,
+        "subject": assessment.subject,
+        "parent_version_ref": assessment.parent_version_ref,
+        "candidate_version_sha256": assessment.candidate_version_sha256,
+        "bundle_sha256": assessment.bundle_sha256,
+        "findings": _findings(assessment.findings),
+        "inherited_findings": _findings(assessment.inherited_findings),
+    }
 
 
 def _findings(items) -> list[dict]:
@@ -358,6 +385,18 @@ def run(request: dict) -> dict:
     pin = facade_pin()
     if operation == "prepare":
         return _prepare(request, pin)
+    work_dir = Path(request["work_dir"])
+    if operation == "attest":
+        # Re-attestation evidence: every requested lineage must replay to its stored
+        # receipts under *this* facade. Nothing is accepted or written here.
+        base = _load_job(request, work_dir)
+        replayed = []
+        for history in request.get("histories") or []:
+            job = _replay(base, {"history": history}, work_dir)
+            replayed.append({"items": len(history), "head": job.inspect().current_version_ref})
+        out = {"operation": operation, "pin": pin, "status": "ok", "findings": [],
+               "capabilities": capabilities(base), "replayed": replayed}
+        return out
     expected_pin = request.get("expected_facade_sha256")
     if expected_pin and expected_pin != pin["facade_sha256"]:
         raise RunnerRefusal(
@@ -365,13 +404,20 @@ def run(request: dict) -> dict:
             "configured Compositor facade differs from the one this work was attached with",
         )
 
-    work_dir = Path(request["work_dir"])
     job = _replay(_load_job(request, work_dir), request, work_dir)
     snapshot = job.inspect()
-    out: dict = {"operation": operation, "pin": pin, "status": "ok", "findings": []}
+    supported = capabilities(job)
+    out: dict = {"operation": operation, "pin": pin, "status": "ok", "findings": [], "capabilities": supported}
     out["snapshot"] = _envelope("inspect", snapshot)
 
     if operation == "inspect":
+        return out
+
+    if operation == "assess":
+        if "candidate_assessment" in supported:
+            assessment = job.assess_current_publication()
+            out["assessment"] = _envelope("assess_current_publication", assessment)
+            out["assessment_summary"] = _assessment_summary(assessment)
         return out
 
     if operation in ("validate", "apply"):
@@ -399,8 +445,6 @@ def run(request: dict) -> dict:
         out["validation"] = _envelope("validate_proposal", validation)
         findings = _findings(validation.findings)
         if validation.passed:
-            # Construction eligibility is only decided when Compositor builds the
-            # overlay, so run its own apply path on an approved copy and discard it.
             probe = record
             if record.decision is not EditorialRevisionDecision.APPROVED:
                 # Re-validate through Compositor's model so the decision fields are
@@ -408,23 +452,52 @@ def run(request: dict) -> dict:
                 probe = EditorialRevisionRecord.model_validate(
                     {**record.model_dump(mode="json"), **(request.get("dry_run_approval") or {})}
                 )
-            try:
-                applied_job, result = job.apply_approved(
-                    probe,
-                    expected_parent_ref=expected_parent,
-                    idempotency_key=request.get("idempotency_key") or "hermeneia-dry-run",
-                )
-            except ValueError as exc:
-                findings.append({"code": "EDITORIAL_JOB_APPLY_REFUSED", "message": str(exc), "ids": [record.id]})
-            else:
-                if operation == "apply":
-                    out["accepted"] = {
-                        "receipt_json": result.receipt.model_dump_json(),
-                        "version_json": result.version.model_dump_json(),
-                        "ledger_json": applied_job.ledger.model_dump_json(),
-                        "overlay_json": applied_job.overlay.model_dump_json(),
-                    }
-                    out["snapshot"] = _envelope("inspect", applied_job.inspect())
+            gated = "candidate_assessment" in supported
+            if gated:
+                # Compositor builds the exact successor and says whether it can be proofed.
+                assessment = job.assess_publication_candidate(probe, expected_parent_ref=expected_parent)
+                out["assessment"] = _envelope("assess_publication_candidate", assessment)
+                out["assessment_summary"] = _assessment_summary(assessment)
+                if assessment.introduces_unpublishable_change:
+                    findings.extend(_findings(assessment.findings))
+            if not findings and (operation == "apply" or not gated):
+                # Without assessment, construction eligibility is only decided when
+                # Compositor builds the overlay: run its own apply path (discarded
+                # for validate). With assessment, apply is gated on the same judgment.
+                try:
+                    applied_job, result = job.apply_approved(
+                        probe,
+                        expected_parent_ref=expected_parent,
+                        idempotency_key=request.get("idempotency_key") or "hermeneia-dry-run",
+                        **({"require_publishable_candidate": True} if gated else {}),
+                    )
+                except ValueError as exc:
+                    findings.append({"code": "EDITORIAL_JOB_APPLY_REFUSED", "message": str(exc), "ids": [record.id]})
+                else:
+                    if operation == "apply":
+                        out["accepted"] = {
+                            "receipt_json": result.receipt.model_dump_json(),
+                            "version_json": result.version.model_dump_json(),
+                            "ledger_json": applied_job.ledger.model_dump_json(),
+                            "overlay_json": applied_job.overlay.model_dump_json(),
+                        }
+                        out["snapshot"] = _envelope("inspect", applied_job.inspect())
+                        candidate_status = out.get("assessment_summary", {}).get("status")
+                        if request.get("candidate_proof_dir") and candidate_status == "unpublishable_parent":
+                            # The parent already cannot be proofed for reasons this edit did
+                            # not introduce; a proof attempt would fail on those, not on it.
+                            out["candidate_proof_status"] = "skipped"
+                            out["candidate_proof_findings"] = out["assessment_summary"]["inherited_findings"]
+                        elif request.get("candidate_proof_dir"):
+                            # Proof the candidate before Hermeneia decides to promote it.
+                            proof_dir = Path(request["candidate_proof_dir"])
+                            proof_dir.mkdir(parents=True, exist_ok=True)
+                            _proofed, proof = applied_job.rebuild_proof(
+                                proof_dir, typst_executable=request.get("typst_executable") or "typst"
+                            )
+                            out["candidate_proof"] = _envelope("rebuild_proof", proof)
+                            out["candidate_proof_status"] = proof.status
+                            out["candidate_proof_findings"] = _findings(proof.findings)
         out["findings"] = findings
         if findings:
             out["status"] = "refused"

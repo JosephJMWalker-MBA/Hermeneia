@@ -376,7 +376,11 @@ def test_new_edit_marks_previous_proof_stale(attached):
     _edit(attached, target, p0["current_version_ref"], "The lamp glows brightly.", "first")
     assert service.build_proof(attached, config=COMPOSITOR)["status"] == "verified"
     p1 = service.projection(attached, config=COMPOSITOR)
-    _edit(attached, _current_unit(p1, target["origin_ref"]), p1["current_version_ref"], "The lamp glows softly.", "second")
+    # Without a configured typesetter no candidate proof is built at promotion,
+    # so the earlier proof is reported stale rather than silently current.
+    no_typst = CompositorConfig(python=COMPOSITOR.python, pythonpath=COMPOSITOR.pythonpath, typst=None)
+    _edit(attached, _current_unit(p1, target["origin_ref"]), p1["current_version_ref"], "The lamp glows softly.", "second",
+          config=no_typst)
     state = service.projection(attached, config=COMPOSITOR)["proof_state"]
     assert state["status"] == "stale" and state["proof_version_ref"] == p1["current_version_ref"]
 
@@ -395,7 +399,10 @@ def test_integrated_history_survives_export_and_restore(attached, tmp_path):
     bundle = tmp_path / "bundle"
     manifest = export_workspace_bundle(attached, bundle, generated_at=NOW, workspace_id="w")
     assert manifest["wbs_version"] == "1.2"
-    assert manifest["required_capabilities"] == ["publication-authoring-v0"]
+    # Other workspace capabilities are declared alongside (pre-existing exact-list
+    # assertion went stale while this test was skipped without Compositor).
+    assert "publication-authoring-v0" in manifest["required_capabilities"]
+    assert "publication-authoring-lineage-v1" not in manifest["required_capabilities"], "no lineage events"
     assert manifest["counts"]["authoring_accepted_versions"] == 2
     zip_a = build_workspace_zip(attached, generated_at=NOW, workspace_id="w")
     assert zip_a == build_workspace_zip(attached, generated_at=NOW, workspace_id="w")

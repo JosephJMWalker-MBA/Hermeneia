@@ -1608,6 +1608,7 @@ body.reader-active .cr-tool-drawer { max-width: none; }
 .cr-authoring-text { display: block; font-size: 13px; line-height: 1.4; }
 .cr-authoring-current { font-size: 14px; line-height: 1.5; padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 .cr-authoring-bridge, .cr-authoring-meta { font-size: 11px; color: var(--dim2); line-height: 1.45; margin: 4px 0 8px; }
+.cr-authoring-note { font-size: 13px; line-height: 1.5; margin: 6px 0 8px; }
 .cr-authoring-detail label, #cr-authoring-detail label { display: block; font-size: 11px; color: var(--dim2); margin: 8px 0 3px; }
 #cr-authoring-detail textarea, #cr-authoring-detail input[type="text"], .cr-authoring-attach input[type="text"] { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; }
 .cr-authoring-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
@@ -1616,6 +1617,17 @@ body.reader-active .cr-tool-drawer { max-width: none; }
 .cr-authoring-proposal { border-top: 1px solid var(--border); padding: 8px 0; font-size: 12px; line-height: 1.5; }
 .cr-authoring-outcome { font-size: 12px; margin: 4px 0; }
 .cr-authoring-findings { margin: 4px 0; padding-left: 18px; font-size: 11px; }
+.cr-authoring-tech { margin: 2px 0 4px; font-size: 10.5px; color: var(--dim2); }
+.cr-authoring-tech summary { cursor: pointer; }
+.cr-authoring[aria-busy="true"] #cr-authoring-detail,
+.cr-authoring[aria-busy="true"] #cr-authoring-proof { opacity: .62; }
+.cr-authoring-readiness, .cr-authoring-versions { list-style: none; margin: 4px 0 8px; padding: 0; font-size: 12px; }
+.cr-authoring-readiness li, .cr-authoring-versions li { margin: 3px 0; padding-left: 8px; border-left: 3px solid var(--border); }
+.cr-authoring-readiness li.ready { border-left-color: color-mix(in srgb, #2e8b57 60%, var(--border)); }
+.cr-authoring-readiness li.blocked { border-left-color: color-mix(in srgb, #c0392b 55%, var(--border)); }
+.cr-authoring-versions li.current { font-weight: 600; }
+.cr-authoring-versions li.set_aside { color: var(--dim2); }
+.cr-authoring-restore summary { cursor: pointer; font-size: 11px; }
 .cr-authoring-warn { font-size: 12px; line-height: 1.5; margin: 6px 0; color: var(--fg); border-left: 3px solid color-mix(in srgb, #c0392b 55%, var(--border)); padding-left: 8px; }
 .cr-authoring-proof { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 4px; font-size: 12px; line-height: 1.5; }
 .cr-authoring-proof-state.stale { border-left: 3px solid color-mix(in srgb, #c0392b 55%, var(--border)); padding-left: 8px; }
@@ -10379,7 +10391,22 @@ let _crAuthoringState = null;
 let _crAuthoringUnitId = '';
 let _crAuthoringNotice = null;
 
+// While a write or a reload is in flight the panel can still show the version
+// that is being replaced. Mark it busy and disable its actions so nothing is
+// proposed or decided against a version that is no longer current; the next
+// completed reload renders fresh controls.
+let _crAuthoringLoadSeq = 0;
+
+function _crAuthoringBusy(on) {
+  const root = document.getElementById('cr-authoring');
+  if (!root) return;
+  if (!on) { root.removeAttribute('aria-busy'); return; }
+  root.setAttribute('aria-busy', 'true');
+  root.querySelectorAll('#cr-authoring-detail button, #cr-authoring-proof button').forEach(b => { b.disabled = true; });
+}
+
 async function _crAuthoringCall(method, url, body) {
+  if (method !== 'GET') _crAuthoringBusy(true);
   const opts = { method, headers: { 'Content-Type': 'application/json' } };
   if (body !== undefined) opts.body = JSON.stringify(body);
   let res;
@@ -10389,35 +10416,76 @@ async function _crAuthoringCall(method, url, body) {
   return { ok: res.ok, status: res.status, data };
 }
 
+// Shows line breaks, tabs and other control characters in a proposed change, so
+// a refused break or invisible character can be seen. Display only.
+function _crAuthoringVisible(text) {
+  return String(text ?? '').replace(/\r\n|[\u0000-\u001f\u007f\u2028\u2029]/g, ch =>
+    ch === '\n' || ch === '\r\n' ? '↵' : ch === '\t' ? '⇥'
+      : `[U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
+}
+
 function _crAuthoringParse(value) {
   try { return JSON.parse(value || '[]'); } catch { return []; }
 }
 
-function _crAuthoringFindings(findings) {
+function _crAuthoringFindings(findings, explained) {
+  // Author-language summary first; Compositor's exact finding stays available as technical detail.
+  if (explained && explained.length) {
+    return `<ul class="cr-authoring-findings">${explained.map(e => `<li>${x(e.summary || '')}
+      <details class="cr-authoring-tech"><summary>Technical detail</summary><code>${x(e.detail?.code || e.code || '')}</code> ${x(e.detail?.message || '')}${(e.detail?.ids || []).length ? ` <span class="cr-authoring-meta">${x(e.detail.ids.join(', '))}</span>` : ''}</details></li>`).join('')}</ul>`;
+  }
   if (!findings || !findings.length) return '';
   return `<ul class="cr-authoring-findings">${findings.map(f => `<li><code>${x(f.code || '')}</code> ${x(f.message || '')}</li>`).join('')}</ul>`;
 }
 
-function _crAuthoringSetNotice(kind, message, findings) {
-  _crAuthoringNotice = message ? { kind: kind || 'info', message, findings: findings || [] } : null;
+function _crAuthoringReadinessHtml(st) {
+  const r = st.readiness || {};
+  const rows = [['write', 'Write'], ['submit', 'Submit editorial changes'], ['proof', 'Generate publication proof']];
+  return `<div class="cr-authoring-section">Readiness</div>
+    <ul class="cr-authoring-readiness">${rows.map(([key, label]) => {
+      const level = r[key] || { ready: false, reasons: [] };
+      return `<li class="${level.ready ? 'ready' : 'blocked'}" data-readiness="${x(key)}"><strong>${level.ready ? '✓' : '✕'} ${x(label)}</strong>${level.ready ? '' : _crAuthoringFindings([], level.reasons)}${(level.notes || []).length ? `<div class="cr-authoring-meta">Already true of the current version (edits may not make it worse):</div>${_crAuthoringFindings([], level.notes)}` : ''}</li>`;
+    }).join('')}</ul>`;
+}
+
+function _crAuthoringVersionsHtml(st) {
+  const versions = st.versions || [];
+  const stateLabel = { current: 'current', active: 'in current history', set_aside: 'set aside' };
+  const events = (st.events || []).filter(e => e.kind === 'head_restored');
+  return `<div class="cr-authoring-section">Versions</div>
+    <p class="cr-authoring-meta">Every accepted version is kept. Restoring an earlier one makes it current again; later versions stay preserved and can be restored.</p>
+    <ul class="cr-authoring-versions">${versions.map(v => `<li data-version="${x(v.label)}" class="${x(v.state)}"><strong>${x(v.label)}</strong> · ${x(stateLabel[v.state] || v.state)}
+      ${v.state !== 'current' && st.history_verified ? `<details class="cr-authoring-restore"><summary>Restore as current</summary>
+        <label>Why restore ${x(v.label)}? <input type="text" id="cr-authoring-restore-${x(v.label.replace(/[^A-Za-z0-9]/g, ''))}" placeholder="Rationale (required)"></label>
+        <button type="button" onclick="_crAuthoringRestore('${x(v.version_ref)}','${x(v.label.replace(/[^A-Za-z0-9]/g, ''))}')">Restore ${x(v.label)}</button></details>` : ''}</li>`).join('')}</ul>
+    ${events.length ? `<div class="cr-authoring-meta">Restorations: ${events.map(e => `${x(e.prior_label || '?')} → ${x(e.target_label || '?')} by ${x(e.actor)} (“${x(e.rationale)}”)`).join('; ')}</div>` : ''}`;
+}
+
+function _crAuthoringSetNotice(kind, message, findings, explained) {
+  _crAuthoringNotice = message ? { kind: kind || 'info', message, findings: findings || [], explained: explained || [] } : null;
   const el = document.getElementById('cr-authoring-status');
   if (!el) return;
   el.innerHTML = _crAuthoringNotice
-    ? `<div class="cr-authoring-notice ${x(_crAuthoringNotice.kind)}">${x(_crAuthoringNotice.message)}${_crAuthoringFindings(_crAuthoringNotice.findings)}</div>`
+    ? `<div class="cr-authoring-notice ${x(_crAuthoringNotice.kind)}">${x(_crAuthoringNotice.message)}${_crAuthoringFindings(_crAuthoringNotice.findings, _crAuthoringNotice.explained)}</div>`
     : '';
 }
 
 async function _crLoadAuthoring() {
+  const seq = ++_crAuthoringLoadSeq;
+  _crAuthoringBusy(true);
   const list = document.getElementById('cr-authoring-units');
   if (list) list.innerHTML = '<div style="font-size:12px;color:var(--dim2)">Loading the attached work…</div>';
   const r = await _crAuthoringCall('GET', '/api/authoring/work');
+  // A later reload supersedes this one: never render an older projection over it.
+  if (seq !== _crAuthoringLoadSeq) return;
   if (!r.ok) {
     _crAuthoringState = null;
-    _crAuthoringSetNotice('error', r.data?.error || 'Could not load the attached work.', r.data?.findings);
+    _crAuthoringSetNotice('error', r.data?.error || 'Could not load the attached work.', r.data?.findings, r.data?.explained_findings);
   } else {
     _crAuthoringState = r.data;
   }
   _crRenderAuthoring();
+  _crAuthoringBusy(false);
 }
 
 function _crAuthoringUnit(id) {
@@ -10431,7 +10499,7 @@ function _crRenderAuthoring() {
   const detail = document.getElementById('cr-authoring-detail');
   const proof = document.getElementById('cr-authoring-proof');
   if (!list || !detail || !proof) return;
-  _crAuthoringSetNotice(_crAuthoringNotice?.kind, _crAuthoringNotice?.message, _crAuthoringNotice?.findings);
+  _crAuthoringSetNotice(_crAuthoringNotice?.kind, _crAuthoringNotice?.message, _crAuthoringNotice?.findings, _crAuthoringNotice?.explained);
   if (!st || !st.attached) {
     if (version) version.textContent = '';
     list.innerHTML = '';
@@ -10460,6 +10528,19 @@ function _crRenderAuthoring() {
     return;
   }
   if (version) version.textContent = `${st.work.label || st.work.id} · current ${st.current_version_label}`;
+  if (st.history_verified === false) {
+    // The recorded history is intact but Compositor cannot reconstruct it right now.
+    list.innerHTML = '<div class="cr-authoring-warn">The manuscript cannot be shown until the work is verified again.</div>';
+    const err = st.history_error || {};
+    detail.innerHTML = `<div class="cr-authoring-blocked">${_crAuthoringFindings([], (st.readiness?.write?.reasons) || [])}
+      ${st.can_reattest ? `<div class="cr-authoring-reattest">
+        <p class="cr-authoring-note">Hermeneia will replay every accepted version with the installed Compositor. The work is re-verified only if each version is reproduced exactly; otherwise nothing changes.</p>
+        <label>Rationale <input type="text" id="cr-authoring-reattest-rationale" placeholder="Why accept the installed Compositor?"></label>
+        <button type="button" onclick="_crAuthoringReattest()">Re-verify with installed Compositor</button></div>` : ''}
+      <p class="cr-authoring-meta">Recorded history is unchanged (${x((st.versions || []).length)} version(s)).</p></div>`;
+    proof.innerHTML = _crAuthoringReadinessHtml(st);
+    return;
+  }
   list.innerHTML = st.units.map(u => `
     <button type="button" class="cr-authoring-unit${u.id === _crAuthoringUnitId ? ' active' : ''}" data-authoring-unit="${x(u.id)}" onclick="_crAuthoringSelect('${x(u.id)}')">
       <span class="cr-authoring-role">${x(u.semantic_role)}${u.editable ? '' : ' · locked'}</span>
@@ -10475,19 +10556,20 @@ function _crRenderAuthoring() {
 function _crAuthoringProposalHtml(p) {
   const st = _crAuthoringState;
   const findings = (() => { try { return JSON.parse(p.validation_json || '{}').findings || []; } catch { return []; } })();
+  const canSubmit = !!st.readiness?.submit?.ready;
   const stale = p.parent_version_ref !== st.current_version_ref;
   let decision = '';
   if (p.decision) {
     const outs = (st.outcomes || []).filter(o => o.decision_id === p.decision_id);
     const last = outs[outs.length - 1];
     decision = `<div>Decision: <strong>${x(p.decision)}</strong> by ${x(p.decision_actor || '')} — ${x(p.decision_rationale || '')}</div>`
-      + outs.map(o => `<div class="cr-authoring-outcome ${x(o.status)}">Request attempt ${x(o.attempt)}: <strong>${x(o.status)}</strong>${o.result_version_ref ? ' → ' + x(o.result_version_ref.slice(0, 22)) + '…' : ''}${_crAuthoringFindings(_crAuthoringParse(o.findings_json))}</div>`).join('')
+      + outs.map(o => `<div class="cr-authoring-outcome ${x(o.status)}">Request attempt ${x(o.attempt)}: <strong>${x(o.status)}</strong>${o.result_version_ref ? ' → ' + x(o.result_version_ref.slice(0, 22)) + '…' : ''}${_crAuthoringFindings(_crAuthoringParse(o.findings_json), o.explained_findings)}</div>`).join('')
       + (last && last.status !== 'accepted' && p.decision === 'approved'
         ? `<button type="button" onclick="_crAuthoringRetry('${x(p.decision_id)}')">Retry request</button>` : '');
   } else if (p.validation_status === 'valid' && !stale) {
     decision = `<label>Decision rationale <input type="text" id="cr-authoring-dr-${x(p.id)}" placeholder="Why approve or reject?"></label>
       <div class="cr-authoring-actions">
-        <button type="button" onclick="_crAuthoringDecide('${x(p.id)}','approved')">Approve revision</button>
+        <button type="button" onclick="_crAuthoringDecide('${x(p.id)}','approved')"${canSubmit ? '' : ' disabled title="Submitting editorial changes is not ready; see Readiness."'}>Approve revision</button>
         <button type="button" onclick="_crAuthoringDecide('${x(p.id)}','rejected')">Reject</button>
       </div>`;
   } else if (p.validation_status === 'valid') {
@@ -10498,9 +10580,9 @@ function _crAuthoringProposalHtml(p) {
       <button type="button" onclick="_crAuthoringDecide('${x(p.id)}','rejected')">Record rejection</button>`;
   }
   return `<div class="cr-authoring-proposal">
-      <div><code>${x(p.operation)}</code> [${x(p.start_offset)}, ${x(p.end_offset)}) “${x(p.before_value)}” → “${x(p.after_value)}”</div>
+      <div><code>${x(p.operation)}</code> [${x(p.start_offset)}, ${x(p.end_offset)}) “${x(_crAuthoringVisible(p.before_value))}” → “${x(_crAuthoringVisible(p.after_value))}”</div>
       <div class="cr-authoring-meta">Rationale: ${x(p.rationale)} · proposed by ${x(p.proposed_by)} · parent ${x(String(p.parent_version_ref).slice(0, 22))}…</div>
-      ${_crAuthoringFindings(findings)}
+      ${_crAuthoringFindings(findings, p.explained_findings)}
       ${decision}
     </div>`;
 }
@@ -10513,10 +10595,11 @@ function _crAuthoringUnitDetail(u) {
   const editor = u.editable ? `
     <label for="cr-authoring-editor">Plain-text revision against ${x(st.current_version_label)}</label>
     <textarea id="cr-authoring-editor" rows="3">${x(u.draft != null ? u.draft : u.text)}</textarea>
+    <div class="cr-authoring-meta">A text revision changes wording within this passage. It cannot add a line or paragraph break; splitting or joining paragraphs will be a separate structural edit.</div>
     <label>Rationale <input type="text" id="cr-authoring-rationale" placeholder="Why this revision?"></label>
     <div class="cr-authoring-actions">
       <button type="button" onclick="_crAuthoringSaveDraft()">Save draft</button>
-      <button type="button" onclick="_crAuthoringPropose()">Propose revision</button>
+      <button type="button" onclick="_crAuthoringPropose()"${st.readiness?.submit?.ready ? '' : ' disabled title="Submitting editorial changes is not ready; see Readiness."'}>Propose revision</button>
     </div>` : `<div class="cr-authoring-warn">${x(u.not_editable_reason || 'Not editable in this slice.')}</div>`;
   return `
     <div class="cr-authoring-current"><div class="cr-authoring-role">${x(u.semantic_role)} · unit <code>${x(u.id)}</code></div><div>${x(u.text)}</div></div>
@@ -10530,7 +10613,7 @@ function _crAuthoringUnitDetail(u) {
 function _crAuthoringProofPanel() {
   const st = _crAuthoringState;
   const ps = st.proof_state || {};
-  const last = [...(st.proofs || [])].reverse().find(p => p.status === 'verified');
+  const last = ps.proof_id ? (st.proofs || []).find(p => p.id === ps.proof_id) : null;
   const refs = last ? _crAuthoringParse(last.references_json) : [];
   const refHtml = refs.map(r => {
     const current = (st.units || []).find(u => (u.lineage || []).some(l => l.unit_id === r.editorial_content_id));
@@ -10539,12 +10622,15 @@ function _crAuthoringProofPanel() {
       ${current ? `<button type="button" onclick="_crAuthoringSelect('${x(current.id)}')">Open unit</button>` : ''}
       ${moved ? '<span class="cr-authoring-meta">revised since this proof; opens the current successor through verified lineage</span>' : ''}</li>`;
   }).join('');
-  const attempt = ps.last_attempt ? `<div class="cr-authoring-warn">${x(ps.last_attempt.message)}${_crAuthoringFindings(ps.last_attempt.findings)}</div>` : '';
-  return `<div class="cr-authoring-section">6×9 proof</div>
+  const attempt = ps.last_attempt ? `<div class="cr-authoring-warn">${x(ps.last_attempt.message)}${_crAuthoringFindings(ps.last_attempt.findings, ps.last_attempt.explained_findings)}</div>` : '';
+  const proofReady = !!st.readiness?.proof?.ready;
+  return `${_crAuthoringReadinessHtml(st)}
+    ${_crAuthoringVersionsHtml(st)}
+    <div class="cr-authoring-section">6×9 proof</div>
     <div class="cr-authoring-proof-state ${x(ps.status || '')}">${x(ps.message || '')}</div>
     ${attempt}
-    ${last ? `<div>Last verified proof: <a href="/api/authoring/proofs/${encodeURIComponent(last.id)}/pdf" target="_blank" rel="noopener">open PDF</a> · version ${x(String(last.version_ref).slice(0, 22))}…</div><ul class="cr-authoring-refs">${refHtml}</ul>` : ''}
-    <button type="button" onclick="_crAuthoringProof()">${ps.last_attempt ? 'Retry proof' : 'Generate 6×9 proof'}</button>`;
+    ${last ? `<div>Last verified proof: <a href="/api/authoring/proofs/${encodeURIComponent(last.id)}/pdf" target="_blank" rel="noopener">open PDF</a> · ${x(ps.proof_version_label || '')} <span class="cr-authoring-meta">${x(String(last.version_ref).slice(0, 22))}…</span></div><ul class="cr-authoring-refs">${refHtml}</ul>` : ''}
+    <button type="button" onclick="_crAuthoringProof()"${proofReady ? '' : ' disabled title="Generating a proof is not ready; see Readiness."'}>${ps.last_attempt ? 'Retry proof' : 'Generate 6×9 proof'}</button>`;
 }
 
 function _crAuthoringSelect(id) {
@@ -10557,7 +10643,7 @@ async function _crAuthoringAttach() {
   if (!dir) { _crAuthoringSetNotice('warn', 'Enter the prepared work directory.'); return; }
   _crAuthoringSetNotice('info', 'Verifying the work with Publication Compositor…');
   const r = await _crAuthoringCall('POST', '/api/authoring/work/attach', { source_dir: dir });
-  _crAuthoringSetNotice(r.ok ? 'ok' : 'error', r.ok ? 'Work attached and verified.' : (r.data?.error || 'Attach refused.'), r.data?.findings);
+  _crAuthoringSetNotice(r.ok ? 'ok' : 'error', r.ok ? 'Work attached and verified.' : (r.data?.error || 'Attach refused.'), r.data?.findings, r.data?.explained_findings);
   await _crLoadAuthoring();
 }
 
@@ -10576,7 +10662,7 @@ async function _crAuthoringPrepare() {
     _crAuthoringWatchPreparation();
   } else {
     const stage = r.data?.stage ? ` (stage: ${r.data.stage})` : '';
-    _crAuthoringSetNotice('warn', (r.data?.error || 'Preparation could not start; nothing was attached.') + stage, r.data?.findings);
+    _crAuthoringSetNotice('warn', (r.data?.error || 'Preparation could not start; nothing was attached.') + stage, r.data?.findings, r.data?.explained_findings);
     await _crLoadAuthoring();
   }
 }
@@ -10618,7 +10704,7 @@ async function _crAuthoringSaveDraft() {
   const text = document.getElementById('cr-authoring-editor')?.value ?? '';
   if (!u) return;
   const r = await _crAuthoringCall('POST', '/api/authoring/drafts', { unit_id: u.id, parent_version_ref: _crAuthoringState.current_version_ref, text });
-  _crAuthoringSetNotice(r.ok ? 'info' : 'error', r.ok ? 'Draft saved. A draft is not an approval.' : (r.data?.error || 'Draft not saved.'), r.data?.findings);
+  _crAuthoringSetNotice(r.ok ? 'info' : 'error', r.ok ? 'Draft saved. A draft is not an approval.' : (r.data?.error || 'Draft not saved.'), r.data?.findings, r.data?.explained_findings);
   await _crLoadAuthoring();
 }
 
@@ -10629,8 +10715,8 @@ async function _crAuthoringPropose() {
   const rationale = document.getElementById('cr-authoring-rationale')?.value ?? '';
   _crAuthoringSetNotice('info', 'Validating the proposal with Publication Compositor…');
   const r = await _crAuthoringCall('POST', '/api/authoring/proposals', { unit_id: u.id, parent_version_ref: _crAuthoringState.current_version_ref, text, rationale });
-  if (!r.ok) _crAuthoringSetNotice('error', r.data?.error || 'Proposal not recorded.', r.data?.findings);
-  else if (r.data.validation_status !== 'valid') _crAuthoringSetNotice('warn', 'Publication Compositor refused this proposal. It is kept as history and cannot be approved.', r.data.findings);
+  if (!r.ok) _crAuthoringSetNotice('error', r.data?.error || 'Proposal not recorded.', r.data?.findings, r.data?.explained_findings);
+  else if (r.data.validation_status !== 'valid') _crAuthoringSetNotice('warn', 'Publication Compositor refused this proposal. It is kept as history and cannot be approved.', r.data.findings, r.data.explained_findings);
   else _crAuthoringSetNotice('ok', 'Proposal recorded. Review the exact change below, then approve or reject it.');
   await _crLoadAuthoring();
 }
@@ -10640,13 +10726,15 @@ async function _crAuthoringDecide(proposalId, decision) {
   _crAuthoringSetNotice('info', decision === 'approved' ? 'Recording approval and submitting it to Publication Compositor…' : 'Recording rejection…');
   const r = await _crAuthoringCall('POST', `/api/authoring/proposals/${encodeURIComponent(proposalId)}/decision`, { decision, rationale });
   if (!r.ok) {
-    _crAuthoringSetNotice('error', r.data?.error || 'Decision not recorded.', r.data?.findings);
+    _crAuthoringSetNotice('error', r.data?.error || 'Decision not recorded.', r.data?.findings, r.data?.explained_findings);
   } else if (decision === 'rejected') {
     _crAuthoringSetNotice('info', 'Rejection recorded. The manuscript is unchanged.');
   } else if (r.data.outcome?.status === 'accepted') {
-    _crAuthoringSetNotice('ok', 'Revision accepted by Publication Compositor as a new version. The previous proof now shows an earlier version.');
+    _crAuthoringSetNotice('ok', r.data.outcome.proof
+      ? 'Revision accepted as a new version, and its proof verified.'
+      : 'Revision accepted by Publication Compositor as a new version. The previous proof now shows an earlier version.');
   } else {
-    _crAuthoringSetNotice('warn', 'Approval recorded, but Publication Compositor refused the request. Nothing changed.', _crAuthoringParse(r.data.outcome?.findings_json));
+    _crAuthoringSetNotice('warn', 'Approval recorded, but the change was not accepted. The manuscript stays at the last version that could be accepted.', _crAuthoringParse(r.data.outcome?.findings_json), r.data.outcome?.explained_findings);
   }
   await _crLoadAuthoring();
 }
@@ -10654,7 +10742,9 @@ async function _crAuthoringDecide(proposalId, decision) {
 async function _crAuthoringRetry(decisionId) {
   const r = await _crAuthoringCall('POST', `/api/authoring/decisions/${encodeURIComponent(decisionId)}/retry`);
   const ok = r.ok && r.data?.status === 'accepted';
-  _crAuthoringSetNotice(ok ? 'ok' : 'warn', ok ? 'Request accepted.' : (r.data?.error || 'Publication Compositor refused the retried request.'), r.data?.findings || _crAuthoringParse(r.data?.findings_json));
+  const accepted = r.data?.proof ? 'Revision accepted as a new version, and its proof verified.'
+    : 'Revision accepted by Publication Compositor as a new version. The previous proof now shows an earlier version.';
+  _crAuthoringSetNotice(ok ? 'ok' : 'warn', ok ? accepted : (r.data?.error || 'The retried request was not accepted; the manuscript is unchanged.'), r.data?.findings || _crAuthoringParse(r.data?.findings_json), r.data?.explained_findings);
   await _crLoadAuthoring();
 }
 
@@ -10662,7 +10752,23 @@ async function _crAuthoringProof() {
   _crAuthoringSetNotice('info', 'Building the 6×9 proof from the current accepted version…');
   const r = await _crAuthoringCall('POST', '/api/authoring/proofs');
   if (r.ok && r.data?.status === 'verified') _crAuthoringSetNotice('ok', 'Proof verified for the current accepted version.');
-  else _crAuthoringSetNotice('warn', r.data?.message || r.data?.error || 'Manuscript saved; proof not updated', r.data?.findings);
+  else _crAuthoringSetNotice('warn', r.data?.message || r.data?.error || 'Manuscript saved; proof not updated', r.data?.findings, r.data?.explained_findings);
+  await _crLoadAuthoring();
+}
+
+async function _crAuthoringRestore(versionRef, key) {
+  const rationale = document.getElementById(`cr-authoring-restore-${key}`)?.value ?? '';
+  _crAuthoringSetNotice('info', 'Verifying that version with Publication Compositor…');
+  const r = await _crAuthoringCall('POST', '/api/authoring/head', { version_ref: versionRef, rationale });
+  _crAuthoringSetNotice(r.ok ? 'ok' : 'warn', r.ok ? 'Earlier version restored as current. Later versions are preserved and can be restored.' : (r.data?.error || 'Version not restored.'), r.data?.findings, r.data?.explained_findings);
+  await _crLoadAuthoring();
+}
+
+async function _crAuthoringReattest() {
+  const rationale = document.getElementById('cr-authoring-reattest-rationale')?.value ?? '';
+  _crAuthoringSetNotice('info', 'Replaying every accepted version with the installed Compositor…');
+  const r = await _crAuthoringCall('POST', '/api/authoring/facade/reattest', { rationale });
+  _crAuthoringSetNotice(r.ok ? 'ok' : 'warn', r.ok ? 'Work re-verified with the installed Compositor.' : (r.data?.error || 'Not re-verified; nothing changed.'), r.data?.findings, r.data?.explained_findings);
   await _crLoadAuthoring();
 }
 

@@ -131,7 +131,7 @@ def test_every_runtime_table_is_classified(tmp_path):
                 "supersession_relations", "investigation_log", "workspace_investigation", "perspective_execution_receipts",
                 "achievement_awards", "accepted_perspective_comparisons", "publication_works", "publication_artifacts",
                 "authoring_drafts", "authoring_proposals", "authoring_decisions", "authoring_requests", "authoring_outcomes",
-                "authoring_proofs"}
+                "authoring_proofs", "publication_work_events"}
     system = {"schema_version", "workspace_identity"}
     chain = {table for _key, table, _path, _pk, _cols in COMPONENTS}
     declared = {table for _surface, names, _kind, _reason in NOT_CARRIED for table in names}

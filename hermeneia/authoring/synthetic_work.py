@@ -3,7 +3,11 @@
 Run with a configured Publication Compositor Python (it imports only the
 Compositor package, never Hermeneia)::
 
-    <compositor-python> synthetic_work.py OUTPUT_DIR
+    <compositor-python> synthetic_work.py OUTPUT_DIR [--book]
+
+``--book`` builds a small synthetic book instead: a contents list and two
+chapters under a reading profile with folios, running headers and contents page
+numbers, so derived page furniture is exercised.
 
 Every artifact is produced by Compositor's own builders and verified before it
 is written. The text is synthetic; no manuscript content is involved. Two body
@@ -25,6 +29,15 @@ TEXTS = (
     ("The lamp glows.", "BODY"),
     ("The lamp glows.", "BODY"),
     ("A closing paragraph.", "BODY"),
+)
+BOOK_TEXTS = (
+    ("Chapter One", "CONTENTS"),
+    ("Chapter Two", "CONTENTS"),
+    ("Chapter One", "CHAPTER_TITLE"),
+    ("The river kept its own counsel.", "BODY"),
+    ("Evening came slowly to the delta.", "BODY"),
+    ("Chapter Two", "CHAPTER_TITLE"),
+    ("Morning found the boats already out.", "BODY"),
 )
 
 
@@ -64,14 +77,14 @@ def _font(path: Path) -> Path:
     return path
 
 
-def _document():
+def _document(texts=TEXTS):
     from publication_compositor.ir import (
         BoundingBox, DocumentIR, SourceBlock, SourceCharacter, SourceLine,
         SourceManifest, SourcePage, SourceSpan, StructuralRole,
     )
 
     characters, spans, lines, blocks = [], [], [], []
-    for index, (text, role_name) in enumerate(TEXTS, start=1):
+    for index, (text, role_name) in enumerate(texts, start=1):
         role = getattr(StructuralRole, role_name)
         cid, lid, bid = f"p0001-c{index:06d}", f"p0001-l{index:04d}", f"p0001-b{index:04d}"
         sid = f"{lid}-s001"
@@ -98,7 +111,7 @@ def _document():
             page_count=1,
             ordered_character_ids=tuple(item.id for item in characters),
             ordered_block_ids=tuple(item.id for item in blocks),
-            canonical_text_sha256=SourceManifest.hash_text("".join(text for text, _role in TEXTS)),
+            canonical_text_sha256=SourceManifest.hash_text("".join(text for text, _role in texts)),
         ),
     )
 
@@ -126,7 +139,37 @@ def _profile():
     )
 
 
-def build(output_dir: Path) -> dict:
+def _book_profile():
+    from publication_compositor.construction import PresentationStyleToken
+    from publication_compositor.profiles import (
+        PageProfile,
+        PaginationProfile,
+        PublicationProfile,
+        StyleRule,
+    )
+
+    def style(token, size, alignment="left"):
+        return StyleRule(style_token=token, font_families=(FONT_FAMILY,), font_size_pt=size,
+                         leading_em=0.2, weight="regular", italic=False, alignment=alignment)
+
+    return PublicationProfile(
+        profile_id="hermeneia-s1-6x9-book",
+        revision="1",
+        language="en",
+        page=PageProfile(width_pt=432.0, height_pt=648.0, margin_top_pt=54.0, margin_bottom_pt=54.0, margin_inner_pt=63.0, margin_outer_pt=45.0),
+        pagination=PaginationProfile(show_folios=True, show_running_headers=True, toc_locators=True),
+        styles=(
+            style(PresentationStyleToken.CHAPTER_TITLE, 16.0),
+            style(PresentationStyleToken.BODY, 10.0),
+            style(PresentationStyleToken.CONTENTS_ENTRY, 10.0),
+            style(PresentationStyleToken.FOLIO, 8.0, "center"),
+            style(PresentationStyleToken.RUNNING_HEADER, 8.0),
+            style(PresentationStyleToken.TOC_LOCATOR, 9.0, "right"),
+        ),
+    )
+
+
+def build(output_dir: Path, *, book: bool = False) -> dict:
     from publication_compositor.canonical import (
         build_canonical_publication, propose_text_preserving_dispositions, verify_canonical_publication,
     )
@@ -138,16 +181,29 @@ def build(output_dir: Path) -> dict:
     from publication_compositor.renderers.typst.fonts import hash_typst_renderer_environment
 
     output_dir.mkdir(parents=True, exist_ok=False)
-    source = _document()
-    c0 = build_canonical_publication(source, propose_text_preserving_dispositions(source))
-    if not verify_canonical_publication(source, c0).export_ready:
-        raise SystemExit("synthetic C0 did not verify")
-    base = build_canonical_construction_plan(c0)
-    construction = base.model_copy(update={"manifest": base.manifest.model_copy(
-        update={"navigation_emission_mode": NavigationEmissionMode.COMPLETE})})
+    if book:
+        from publication_compositor.canonical import canonicalize_classified_document
+        from publication_compositor.construction import (
+            build_publication_construction_plan,
+        )
+
+        source = _document(BOOK_TEXTS)
+        c0, report = canonicalize_classified_document(source)
+        if not report.export_ready or not c0.navigation:
+            raise SystemExit("synthetic book C0 did not verify with navigation")
+        construction = build_publication_construction_plan(source, c0)
+        profile = _book_profile()
+    else:
+        source = _document()
+        c0 = build_canonical_publication(source, propose_text_preserving_dispositions(source))
+        if not verify_canonical_publication(source, c0).export_ready:
+            raise SystemExit("synthetic C0 did not verify")
+        base = build_canonical_construction_plan(c0)
+        construction = base.model_copy(update={"manifest": base.manifest.model_copy(
+            update={"navigation_emission_mode": NavigationEmissionMode.COMPLETE})})
+        profile = _profile()
     if not verify_construction_plan(source, c0, construction).passed:
         raise SystemExit("synthetic construction did not verify")
-    profile = _profile()
     resolved = resolve_layout_plan(source, c0, construction, profile)
     if not verify_resolved_layout_plan(source, c0, construction, profile, resolved).passed:
         raise SystemExit("synthetic resolved layout did not verify")
@@ -170,7 +226,7 @@ def build(output_dir: Path) -> dict:
     inputs["fonts"] = [{"path": "fonts/" + font.name, "sha256": hashlib.sha256(font.read_bytes()).hexdigest()}]
     manifest = {
         "schema": WORK_MANIFEST_SCHEMA,
-        "label": "Synthetic S1 work",
+        "label": "Synthetic S1 book" if book else "Synthetic S1 work",
         "synthetic": True,
         "inputs": inputs,
         "renderer_environment_sha256": hash_typst_renderer_environment(environment),
@@ -183,4 +239,4 @@ def build(output_dir: Path) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(build(Path(sys.argv[1])), sort_keys=True))
+    print(json.dumps(build(Path(sys.argv[1]), book="--book" in sys.argv[2:]), sort_keys=True))
