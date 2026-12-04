@@ -59,7 +59,7 @@ append to it.
 | Phase | State | Notes |
 |---|---|---|
 | 0 Reconciliation | Done 2026-12-04 | Report: `phase-0-report/index.html`; private artifact copy exists for the owner. |
-| 1 Publication integrity and recovery | In progress | See §6. |
+| 1 Publication integrity and recovery | Integrity slice done 2026-12-04; awaiting owner review | See §6. Next: synthetic validation manuscript (§6 "Recommended next slice"). |
 | 2 Authoring ADR and editor design | Not started | Depends on Phase 1 recovery semantics. |
 | 3 Working drafts, revision recovery, backup | Not started | PR #275 defects B-E, B-F, B-J, B-K feed this. |
 | 4 Source-free manuscripts and chapters | Not started | Compositor authored-root contract. |
@@ -74,6 +74,27 @@ append to it.
 - B-E..B-K PR #275 defects (backup omits drafts while claiming completeness; preview writes a version; launch writes a Starter Workspace; Create & open skips mode; one test defect).
 - B-H Derivation fidelity on a simple PDF (subtitle→AUTHOR, author→BODY, chapters→section headings, quote→BODY, list items joined).
 - B-I Main authoring surface UX; B-L no editorial assistance; B-M no CI, 6 failing tests, stale status record.
+- B-N (found 2026-12-04 in Phase 1, pre-existing in Compositor `8167301`): a unit revised by
+  version N+1 lost its lineage when N+2 revised a *different* unit (`_replay_units` rebuilt it as
+  if it were source-root content). Consequences: (1) the N+2 proof silently rendered the
+  source-root text for that unit while the canonical version held the revised text; (2) revising
+  the unit again (A→B→A) failed with "absent from the base"; (3) a derived-topology refusal
+  vanished after an unrelated edit, with the stale derived text rendered. Nothing verified the
+  proof text against the version. Correction to the Phase 0 wording of B-C: overlays were
+  per-transition, not cumulative; a revert of the same unit is still refused because it is itself
+  an edit of a navigation target.
+- B-O (found 2026-12-04 in Phase 1 browser evidence, pre-existing in Compositor): `rebuild_proof`
+  classified only a *missing* Typst. A compiler that ran and failed (its `--version` probe raising
+  `CalledProcessError`), could not be launched, or timed out on the probe escaped as an exception.
+  Hermeneia then recorded an untyped `RUNNER_EXCEPTION` instead of a typed refusal. The head was
+  still kept. Fixed in Compositor `ddd758e`.
+- B-P (found 2026-12-04, Hermeneia UI): after any write, the Authoring panel reloaded for
+  several seconds while staying interactive and showing the version being replaced. An
+  approval could land on a stale card (400), and the panel paired "Revision accepted" with
+  "current C0". Overlapping reloads could also render out of order. Server-side integrity held.
+- B-Q (found 2026-12-04, Hermeneia projection): after restoring an earlier version, the proof
+  panel showed the most recent proof, which belonged to the set-aside version, as "an earlier
+  version". It should have shown the restored version's own verified proof.
 - `p0002-b0002`: fixed on Compositor main by #157 (located navigation `0.5.0-located`); Compositor #156 remains open.
 
 ## 6. Phase 1 — design and progress
@@ -114,6 +135,122 @@ architecture** by separating *candidate assessment* from *promotion*:
 
 - 2026-12-04 Ledger created; Phase 0 report and synthetic evidence preserved.
   Compositor branch `claude/editorial-proof-integrity` created from `8167301`.
+- 2026-12-04 Compositor slice committed and pushed: `59a6e24` on
+  `claude/editorial-proof-integrity` (write access confirmed; no PR opened). Covers B-A, B-B, B-C
+  (assessment + gate), B-D (break/control-character guard) and B-N (lineage fix, cumulative
+  overlays, lineage verification, overlay-completeness refusal). Compositor suite 469 passed
+  (447 baseline + 22 new); 7 of the new tests fail against the pre-fix version builder, including
+  a pinned-Typst N+2 proof under a folio/running-header/TOC-locator profile. Repo-wide ruff
+  findings 30 → 28 (CI's `ruff check .` already failed on main; pre-existing findings untouched).
+
+- 2026-12-04 Compositor follow-up `ddd758e` on `claude/editorial-proof-integrity` (pushed, no PR).
+  B-O: `rebuild_proof` now reports any `OSError`/`SubprocessError` from launching or probing
+  the compiler as `EDITORIAL_PROOF_TYPST_UNAVAILABLE`. Compile timeouts keep
+  `EDITORIAL_PROOF_REBUILD_FAILED`, since that handler is ordered first. The regression test
+  covers a failing compiler and a missing one; the failing case fails against `59a6e24`.
+  Compositor suite: 471 passed, with Typst 0.15.1 on PATH. Without Typst on PATH,
+  `test_repeated_editorial_job_rebuilds_verified_n_plus_two_pdf` fails at either commit; it has
+  no skip guard (pre-existing). This commit changes the facade pin, so works attested under
+  `59a6e24` must be re-verified. Browser evidence 08–09 exercises exactly that.
+- 2026-12-04 Hermeneia slice committed on `claude/great-faraday-dre11k` as `8d0089c` (pushed;
+  no PR). The six Decision-1 items and where each is handled:
+  1. *Unbound bundle*: Compositor B-A. Hermeneia now shows the typed refusal with an
+     author-language summary.
+  2. *Generated-layout plans*: Compositor B-B. The synthetic `--book` work exercises folios,
+     running headers and contents locators end to end.
+  3. *Approval of edits that later become unproofable*: proposals are validated with the
+     candidate assessment and refused before approval. Approve is never offered for them.
+     Apply re-runs the assessment and calls `apply_approved(require_publishable_candidate=True)`.
+     Old facades without assessment fail closed at submit (`ASSESSMENT_UNSUPPORTED`).
+  4. *Readiness misrepresentation*: `hermeneia/authoring/readiness.py` computes three levels
+     (write / submit editorial changes / generate proof). Every reason has a plain summary plus
+     Compositor's exact `{code, message, ids}` as technical detail. The projection never
+     rewrites Compositor's findings. Propose/Approve and Generate proof are disabled when their
+     level is blocked. A history that cannot be reconstructed blocks all three levels and keeps
+     the recorded history visible.
+  5. *Topology through text replacement*: Compositor B-D guard. Refused proposals show line
+     breaks and control characters visibly.
+  6. *Recovery from failed publication transitions*:
+     - **Candidate proof and transactional promotion.** When the proof toolchain is ready, an
+       approved candidate is proofed before promotion. The accepted outcome and its proof rows
+       are inserted in one `BEGIN IMMEDIATE` transaction, and proof artifacts are stored inside
+       it. Any failure records a refused outcome (`CANDIDATE_PROOF_NOT_VERIFIED`,
+       `ASSESSMENT_UNSUPPORTED` or `EDITORIAL_JOB_STALE_PARENT`) and leaves the head at the last
+       known-good version. A refused decision can be retried as-is.
+     - **Restoration.** An append-only `head_restored` event in `publication_work_events`,
+       with a required rationale. The target lineage is replayed before the event is recorded.
+       Later versions stay preserved as *set aside* and can themselves be restored. Replay
+       follows the active lineage.
+     - **Facade re-attestation.** An append-only `facade_reattested` event, recorded only if
+       every leaf lineage replays byte-identically under the installed Compositor. On any
+       replay failure nothing is recorded.
+     - **Backup.** The events travel with the backup under the capability
+       `publication-authoring-lineage-v1`, which is declared only when events exist, so older
+       backups are byte-unchanged. Restore checks timeline closure and that the capability
+       declaration agrees with the rows. A restorer that predates the capability refuses it.
+
+  UI fixes from browser evidence: B-P (busy state, disabled actions, out-of-order reload
+  guard), B-Q (the restored version shows its own proof; a stale proof names its version), and
+  explained findings on every notice.
+
+  Tests:
+  - New `tests/test_publication_authoring_integrity.py`: 16 tests (pure, integration and HTTP).
+  - Authoring + S1: 40 passed. The related set (lineage, read paths, preparation, export,
+    restore): 174 passed, 1 skipped.
+  - Full suite with Compositor and Typst configured: 6 failed / 3240 passed / 6 skipped /
+    7 xfailed (`evidence/logs/hermeneia-phase1-full-suite.txt`). The 6 failures are exactly the
+    baseline six; see the investigation entry below.
+  - Two existing S1 tests were adjusted, each with a recorded reason:
+    - `test_new_edit_marks_previous_proof_stale` makes its second edit without Typst, so that
+      it still tests staleness now that promotion proofs candidates.
+    - The S1 export test's capability assertion became a membership check. That assertion also
+    fails on unmodified HEAD whenever Compositor is configured (verified in a clean worktree),
+    because the capability list grew before this campaign.
+  - Lint: no new ruff findings in changed files.
+
+  Browser evidence: `evidence/phase1/README.md` (12 images, the proof PDF, scripts).
+
+- 2026-12-04 Six baseline failures investigated read-only (`evidence/baseline-failures/`).
+  All six come from the test environment; no product defect was found and no test was changed.
+  - Four (the r251 golden prompt ×3 and the blueprint live protocol) depend on the installed
+    PyMuPDF. The synthetic fixture PDFs embed the MuPDF version, which changes document and
+    Observation IDs and the fixture's ID tie-break. The golden reproduces byte-for-byte only
+    with `pymupdf==1.27.2.3`; nine other versions differ. PyMuPDF is unpinned.
+  - Two (`test_corpus_scope_boundary`) need the optional `ollama` package. It is declared in
+    `requirements.txt` and the `providers` extra, not in the base install.
+  - With both conditions met, the affected files give 51 passed.
+  - Options (pin, de-couple the fixtures, `importorskip`) are listed there for the owner;
+    applying them changes tests or dependencies, so they await a decision.
+
+### Limitations (Phase 1)
+
+- Proofs are built only from accepted editorial versions. C0 cannot be proofed, so proof
+  readiness starts ✕ by design.
+- Proof readiness ✓ means configured (Typst set, fonts pinned), not proven runnable. A broken
+  compiler is discovered at promotion and refused there (image 10).
+- The projection runs the full candidate assessment, which builds the bundle, on every load,
+  and `apply` assesses twice (runner pre-check and gated apply). This is correct but slow on
+  large works. Cache by (head, facade pin) when real manuscripts show it matters.
+- A work attested under an older facade is locked (all three levels ✕) until the author
+  re-verifies it. Works whose history no longer replays byte-identically (B-N) stay locked;
+  see §7.
+- Navigation targets, generated-layout sources, section anchors and furniture sources are
+  still not editable as text. They are refused clearly, but supporting them needs Compositor
+  to regenerate derived text (Typst editorial schema 0.1 limit).
+- Splitting and joining paragraphs (structural edits) remain unimplemented.
+- The bottom-workstation drawer is 360 px. The whole Authoring panel needs scrolling, and the
+  evidence enlarges it only in the test browser.
+
+### Recommended next slice
+
+Synthetic validation manuscript (Decision 4). Build an original synthetic book with front
+matter, several chapters, lists, block quotations, non-ASCII Unicode (combining marks,
+right-to-left words, CJK), footnotes and title/copyright furniture, plus a matching furniture
+profile modeled on the Ecology reading profile's *shape* only. Run it through attach →
+readiness → edit → proof → restore → backup/restore in the browser. That pressure-tests the
+Phase 1 machinery on the content classes that real manuscripts carry, and it will show which
+classes still lock units or refuse proofs before Phase 2 designs the editor around them. Then
+decide the baseline-failure options above (owner).
 
 ## 7. Escalations and open questions
 
@@ -122,6 +259,14 @@ architecture** by separating *candidate assessment* from *promotion*:
   approval authority and do not change Compositor authority; recorded here for
   the Phase 2 ADR.
 
+- **B-N changes canonical version hashes** for any accepted history in which a revised unit is
+  carried past a later revision of another unit. The old hashes encoded the defect (lost lineage,
+  wrong proofs). Hermeneia's facade pin already refuses such works after a Compositor upgrade;
+  re-attestation is allowed only when the whole history replays byte-identically, so affected
+  works fail closed rather than silently re-hash. How to migrate affected works (re-derive the
+  versions as a new attested lineage with the old records preserved) is an owner decision; no
+  migration has been performed.
+
 ## 8. Evidence index
 
 - `phase-0-report/` — Phase 0 report page and screenshots (synthetic fixture only).
@@ -129,3 +274,7 @@ architecture** by separating *candidate assessment* from *promotion*:
 - `evidence/browser-scripts/` — Playwright flows used for Phase 0 (paths inside refer to the original scratch directory).
 - `evidence/logs/` — Hermeneia main baseline (6 failed, 3207 passed) and Compositor main (447 passed) test logs.
 - `evidence/setup-scratch-env.sh` — toolchain rebuild.
+- `evidence/baseline-failures/` — read-only diagnosis of the six baseline failures and the
+  prompt-capture script.
+- `evidence/phase1/` — Phase 1 browser evidence: `README.md` (sequence and findings),
+  `img/` (12 images), `p1-n3-proof.pdf`, `flow_integrity.js`, `seed_workspace.py`.

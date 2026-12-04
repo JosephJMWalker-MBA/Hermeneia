@@ -1,0 +1,10 @@
+# Hermeneia full suite, branch claude/great-faraday-dre11k at 8d0089c, 2026-12-04
+# Compositor claude/editorial-proof-integrity ddd758e, Typst 0.15.1; summary section of the pytest log
+=========================== short test summary info ============================
+FAILED tests/test_blueprint_proposal_live_protocol.py::test_scripted_ceiling_reproduces_and_reaches_generation_ready
+FAILED tests/test_corpus_scope_boundary.py::test_generate_stores_observation_source_role_in_generation_parameters
+FAILED tests/test_corpus_scope_boundary.py::test_non_primary_generate_prompt_contains_source_role_warning
+FAILED tests/test_r251_proposal_mode.py::test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[legacy]
+FAILED tests/test_r251_proposal_mode.py::test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[governed]
+FAILED tests/test_r251_proposal_mode.py::test_the_legacy_prompt_is_byte_identical_to_the_golden_capture[proposal]
+6 failed, 3240 passed, 6 skipped, 7 xfailed, 1 warning in 358.83s (0:05:58)

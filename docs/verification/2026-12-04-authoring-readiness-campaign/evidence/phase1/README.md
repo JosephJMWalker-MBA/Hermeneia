@@ -34,7 +34,7 @@ manuscript text is synthetic.
 | `img/p1-09-reverified.jpg` | Re-verification replays every accepted version byte-identically, then appends a `facade_reattested` event. The work is usable again. |
 | `img/p1-10-candidate-proof-failed-head-kept.jpg` | With the fix and a broken typesetter, an approved edit is **not accepted**: `CANDIDATE_PROOF_NOT_VERIFIED` plus `EDITORIAL_PROOF_TYPST_UNAVAILABLE`, each explained. The manuscript and its proof stay at N+1, the last known-good version. |
 | `img/p1-11-retry-accepted-with-proof.jpg` | Typesetter restored. The *same* approved decision is retried, not re-approved. It becomes N+3, the next contiguous accepted version, with its proof. |
-| `img/p1-12-n3-proof-pages.jpg`, `p1-n3-proof.pdf` | The N+3 proof. The pinned scratch fonts draw boxes, so the image shows layout only (contents page, folios, chapter openings). The text below is the substantive check. |
+| `img/p1-12-n3-proof-pages.jpg`, `p1-n3-proof.pdf` | The N+3 proof. The synthetic work pins its own generated font (*Synthetic Test Serif*), which draws every glyph as a box, so the image shows layout only (contents page, folios, chapter openings). The text below is the substantive check. |
 
 The N+3 proof text, extracted from `p1-n3-proof.pdf`, one line per page:
 
