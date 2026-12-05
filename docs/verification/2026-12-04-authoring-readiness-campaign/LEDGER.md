@@ -246,8 +246,8 @@ architecture** by separating *candidate assessment* from *promotion*:
   Compositor suite: 478 passed with Typst on PATH (5 coverage unit tests and 2 job tests are
   new). **The facade pin changed again**, so works attested under `ddd758e` must be
   re-verified (one click, Phase 1 image 09).
-- 2026-12-05 Hermeneia validation-manuscript slice on `claude/great-faraday-dre11k` (pushed, no
-  PR). Evidence: `evidence/validation/README.md`.
+- 2026-12-05 Hermeneia validation-manuscript slice on `claude/great-faraday-dre11k`: `cc33365`
+  (code and tests) and `e43ca67` (evidence and ledger), both pushed, no PR. Evidence: `evidence/validation/README.md`.
   - **Work.** `synthetic_work.py --validation` builds an original four-page book with:
     - title, author and copyright front matter, and a contents list;
     - two chapters and a section heading;
@@ -307,8 +307,10 @@ architecture** by separating *candidate assessment* from *promotion*:
 - Glyph coverage judges revised units only. Source-derived root text the pinned fonts cannot
   print would still fall back silently. That is a profile/font-selection check Compositor
   could run at attach.
-- Findings and the proof panel name editorial unit ids (`e-…`), while cards show `c…` ids.
-  Hermeneia must not rewrite the finding. It could add the matching display id beside it.
+- A candidate refusal names the unit id the edit would have created (`e-…`). No recorded
+  version carries it, so it matches nothing the author sees. The proof panel lists units by id
+  only. Hermeneia must not rewrite the finding, but it could show the unit's role and text
+  beside the id (UI projection).
 - Chapter titles (contents targets, running-header sources) remain uneditable as text; see
   above.
 
@@ -326,8 +328,8 @@ what Phase 1 established. It should cover:
   review surface.
 
 The owner must accept the ADR before any major editor integration. Small independent fixes
-that could go alongside it: the matching display id next to editorial unit ids, and
-attach-time coverage of root text (Compositor). The baseline-failure options still await the
+that could go alongside it: naming the unit (role and text) beside unit ids in findings and the
+proof panel, and attach-time coverage of root text (Compositor). The baseline-failure options still await the
 owner.
 
 Earlier recommendation (2026-12-04, now done): synthetic validation manuscript (Decision 4). Build an original synthetic book with front

@@ -161,8 +161,11 @@ Regression tests are in `tests/test_publication_authoring_integrity.py`:
 - **Coverage applies only to revised units.** Text that comes unchanged from the source root is
   not judged: the source was printed once, and its fonts are the profile's responsibility.
   Root text the pinned fonts cannot print would still fall back silently.
-- **The finding names the editorial unit id.** It reads `e-…`, which differs from the `c…` id
-  shown on the card. The proof panel's unit list has the same mismatch. The card makes the
-  context clear, but the ids should match.
+- **A refusal names a unit id nobody can see.** The finding names the id the edit *would*
+  have created (`e-…`). No recorded version carries that id, so it matches nothing in the
+  panel; the card shows the unit's current id (`c…` until it is first revised). The proof
+  panel lists revised units by their current ids, which do match their cards, but gives no role
+  or text. Hermeneia must not rewrite the finding. It could show the unit's role and text
+  beside the id.
 - **The import preview's counts are derived from the bundle.** They are not re-checked against
   the source workspace. Restore itself verifies closure and hashes.
