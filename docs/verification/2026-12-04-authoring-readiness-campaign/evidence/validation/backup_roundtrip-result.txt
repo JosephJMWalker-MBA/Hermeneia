@@ -1,0 +1,14 @@
+{"export_declares_capabilities": ["accepted-perspective-comparison-v1", "observation-compile-records-v1", "perspective-achievement-awards-v1", "perspective-retained-execution-v1", "publication-authoring-v0"]}
+{"authoring_row_counts_equal": true}
+{"counts": {"publication_works": 1, "publication_artifacts": 76, "authoring_drafts": 0, "authoring_proposals": 12, "authoring_decisions": 10, "authoring_requests": 10, "authoring_outcomes": 10, "authoring_proofs": 10, "publication_work_events": 0}}
+{"verified_proofs_restored_byte_identical": true}
+{"history_replays_after_restore": true}
+{"current_equal": true}
+{"versions_equal": true}
+{"units_equal": true}
+{"proposals_equal": true}
+{"outcomes_equal": true}
+{"proof_state_equal": true}
+{"readiness_equal": true}
+{"history_verified_equal": true}
+{"current": "N+10", "failed": []}

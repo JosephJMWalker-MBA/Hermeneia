@@ -59,7 +59,7 @@ append to it.
 | Phase | State | Notes |
 |---|---|---|
 | 0 Reconciliation | Done 2026-12-04 | Report: `phase-0-report/index.html`; private artifact copy exists for the owner. |
-| 1 Publication integrity and recovery | Integrity slice done 2026-12-04; awaiting owner review | See §6. Next: synthetic validation manuscript (§6 "Recommended next slice"). |
+| 1 Publication integrity and recovery | Integrity slice done 2026-12-04; validation-manuscript slice done 2026-12-05; awaiting owner review | See §6. Next: Phase 2 ADR proposal (§6 "Recommended next slice"). |
 | 2 Authoring ADR and editor design | Not started | Depends on Phase 1 recovery semantics. |
 | 3 Working drafts, revision recovery, backup | Not started | PR #275 defects B-E, B-F, B-J, B-K feed this. |
 | 4 Source-free manuscripts and chapters | Not started | Compositor authored-root contract. |
@@ -95,6 +95,18 @@ append to it.
 - B-Q (found 2026-12-04, Hermeneia projection): after restoring an earlier version, the proof
   panel showed the most recent proof, which belonged to the set-aside version, as "an earlier
   version". It should have shown the restored version's own verified proof.
+- B-R (found 2026-12-04 with the validation manuscript, pre-existing in Compositor): an edit
+  introducing a character no pinned font covers was accepted, and its proof **verified**. The
+  witness `evidence/validation/v-before-fix-n11-proof.pdf` embeds `LibertinusSerif-Regular`
+  (compiled into Typst, outside the pinned environment) and prints 表 as a missing glyph
+  (`\x00`). Compositor runs Typst with `--ignore-system-fonts` but not
+  `--ignore-embedded-fonts`; neither fallback fails compilation, and nothing compared the text
+  with the pinned fonts. Fixed in Compositor `55e88cf`.
+- B-S (found 2026-12-05, Hermeneia UI, backup preview): *Import workspace* previewed a backup
+  that held a manuscript with its whole editorial history as Reader counts only, all 0. It
+  never mentioned the manuscript, versions or proofs, so an author would read it as an empty
+  backup. The API already counted the publication tables, but the overlay did not show them.
+  Restore itself was complete. Fixed in this slice.
 - `p0002-b0002`: fixed on Compositor main by #157 (located navigation `0.5.0-located`); Compositor #156 remains open.
 
 ## 6. Phase 1 — design and progress
@@ -222,6 +234,58 @@ architecture** by separating *candidate assessment* from *promotion*:
   - Options (pin, de-couple the fixtures, `importorskip`) are listed there for the owner;
     applying them changes tests or dependencies, so they await a decision.
 
+- 2026-12-04 Compositor `55e88cf` on `claude/editorial-proof-integrity` (pushed, no PR). B-R:
+  new `renderers/typst/glyph_coverage.py` reads the cmap of every pinned font. Rules:
+  - Each revised unit's text is judged in NFC form.
+  - A decomposition counts as printable when every part is covered.
+  - Format characters and variation selectors need no glyph.
+  - Characters already in the unit's source-derived text are exempt.
+
+  Uncovered characters give `EDITORIAL_GLYPH_COVERAGE_MISSING`, both in the candidate
+  assessment (refused before approval) and in `rebuild_proof` (refused, not verified).
+  Compositor suite: 478 passed with Typst on PATH (5 coverage unit tests and 2 job tests are
+  new). **The facade pin changed again**, so works attested under `ddd758e` must be
+  re-verified (one click, Phase 1 image 09).
+- 2026-12-05 Hermeneia validation-manuscript slice on `claude/great-faraday-dre11k` (pushed, no
+  PR). Evidence: `evidence/validation/README.md`.
+  - **Work.** `synthetic_work.py --validation` builds an original four-page book with:
+    - title, author and copyright front matter, and a contents list;
+    - two chapters and a section heading;
+    - body text, a block quotation, list items and footnotes;
+    - typographic punctuation, precomposed and combining accents, Hebrew and Arabic words, and
+      CJK.
+
+    It uses the Phase 1 reading profile (folios, running headers, contents locators). The
+    synthetic font is now byte-reproducible (fixed `head` timestamp).
+  - **Edit matrix.** One edit per content class, approved with Typst configured: 10 accepted
+    (N+1…N+10), each with a verified proof; 2 refused before approval.
+    - The chapter title is refused (B-C: contents target and running-header source).
+    - A new CJK character is refused (B-R).
+
+    The N+10 proof contains every accepted edit, embeds only the pinned font, and has no
+    missing glyphs.
+  - **Readiness.** Author-language explanation for `EDITORIAL_GLYPH_COVERAGE_MISSING`.
+  - **Backup and restore (Decision 5).**
+    - *In the browser* (`flow_backup.js`): Export workspace, then Import workspace into a fresh
+      managed workspace, then Restore. The work, versions, units, proposals, outcomes, proof
+      state and readiness are equal after restore, and the current proof PDF is byte-identical.
+    - *Through the library, on the full N+10 history* (`backup_roundtrip.py`): every authoring
+      table has the same row count, all 10 proofs are byte-identical, and `verify_history`
+      replays to the same head.
+    - *Damaged bundles.* A bundle with a missing or altered proof file is refused whole, and no
+      workspace is written.
+  - **B-S fix.** `preview_restore` adds a `publication` summary (null when the bundle has
+    none): the label, synthetic flag, accepted versions, proposals, decisions, drafts, verified
+    proofs, lineage events and files. The import overlay shows it above the "Not in this
+    bundle" list. Images 05 (before) and 06 (after).
+  - **Tests.**
+    - `test_publication_authoring_integrity.py` gains 4 validation tests: attach, glyph
+      refusal, Unicode proof fidelity, and backup/restore with preview and damaged-bundle
+      refusal. The import UI test asserts `publication is None` for a Reader-only bundle.
+    - Authoring, publication, restore and WBS sets: 186 passed, 1 skipped; then 130 passed
+      after the preview change.
+    - Lint: no new findings in changed files.
+
 ### Limitations (Phase 1)
 
 - Proofs are built only from accepted editorial versions. C0 cannot be proofed, so proof
@@ -240,10 +304,33 @@ architecture** by separating *candidate assessment* from *promotion*:
 - Splitting and joining paragraphs (structural edits) remain unimplemented.
 - The bottom-workstation drawer is 360 px. The whole Authoring panel needs scrolling, and the
   evidence enlarges it only in the test browser.
+- Glyph coverage judges revised units only. Source-derived root text the pinned fonts cannot
+  print would still fall back silently. That is a profile/font-selection check Compositor
+  could run at attach.
+- Findings and the proof panel name editorial unit ids (`e-…`), while cards show `c…` ids.
+  Hermeneia must not rewrite the finding. It could add the matching display id beside it.
+- Chapter titles (contents targets, running-header sources) remain uneditable as text; see
+  above.
 
 ### Recommended next slice
 
-Synthetic validation manuscript (Decision 4). Build an original synthetic book with front
+(2026-12-05) **Phase 2: the authoring-authority ADR proposal** (Decision 2), drafted against
+what Phase 1 established. It should cover:
+- the five logical states (working manuscript; historical working revisions; AI-assisted
+  editorial proposals; author-initiated publication candidates; ratified canonical
+  publication state) mapped onto existing records, with no new persistence system;
+- how ordinary saves stay out of the proposal path;
+- read-only revision inspection;
+- the lineage events (`head_restored`, `facade_reattested`) as Hermeneia decision kinds;
+- the PR #275 document-first editor as the main surface, with the S1 drawer as the editorial
+  review surface.
+
+The owner must accept the ADR before any major editor integration. Small independent fixes
+that could go alongside it: the matching display id next to editorial unit ids, and
+attach-time coverage of root text (Compositor). The baseline-failure options still await the
+owner.
+
+Earlier recommendation (2026-12-04, now done): synthetic validation manuscript (Decision 4). Build an original synthetic book with front
 matter, several chapters, lists, block quotations, non-ASCII Unicode (combining marks,
 right-to-left words, CJK), footnotes and title/copyright furniture, plus a matching furniture
 profile modeled on the Ecology reading profile's *shape* only. Run it through attach →
@@ -278,3 +365,9 @@ decide the baseline-failure options above (owner).
   prompt-capture script.
 - `evidence/phase1/` — Phase 1 browser evidence: `README.md` (sequence and findings),
   `img/` (12 images), `p1-n3-proof.pdf`, `flow_integrity.js`, `seed_workspace.py`.
+- `evidence/validation/` — the validation manuscript:
+  - `README.md` (manuscript, edit matrix, B-R, browser sequence, backup and restore);
+  - `img/` (7 images);
+  - `v-n10-proof.pdf`, and the B-R witness `v-before-fix-n11-proof.pdf`;
+  - `edit_matrix.py`, `backup_roundtrip.py` and its `backup_roundtrip-result.txt`;
+  - `flow_validation.js` and `flow_backup.js`.
