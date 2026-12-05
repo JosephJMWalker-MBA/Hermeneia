@@ -24,7 +24,7 @@ from hermeneia.authoring.service import AuthoringError, CompositorConfig
 from hermeneia.web.app import create_app
 from hermeneia.workspace import restore as restore_module
 from hermeneia.workspace.export import export_workspace_bundle
-from hermeneia.workspace.restore import RestoreError, restore_workspace
+from hermeneia.workspace.restore import RestoreError, preview_restore, restore_workspace
 
 NOW = "2026-12-04T00:00:00+00:00"
 BUILDER = Path(__file__).parent.parent / "hermeneia" / "authoring" / "synthetic_work.py"
@@ -127,6 +127,11 @@ def synthetic_book(tmp_path_factory) -> Path:
     return _build(tmp_path_factory, "book-work", "--book")
 
 
+@pytest.fixture(scope="session")
+def synthetic_validation(tmp_path_factory) -> Path:
+    return _build(tmp_path_factory, "validation-work", "--validation")
+
+
 def _attach(tmp_path: Path, work: Path) -> Path:
     db = tmp_path / "ws" / "hermeneia.db"
     service.attach_work(db, work, actor="author", config=COMPOSITOR)
@@ -141,6 +146,11 @@ def s1(tmp_path, synthetic_s1) -> Path:
 @pytest.fixture()
 def book(tmp_path, synthetic_book) -> Path:
     return _attach(tmp_path, synthetic_book)
+
+
+@pytest.fixture()
+def validation(tmp_path, synthetic_validation) -> Path:
+    return _attach(tmp_path, synthetic_validation)
 
 
 def _unit(projection: dict, text_prefix: str) -> dict:
@@ -480,3 +490,98 @@ def test_http_routes_restore_head_and_reattest(s1):
     assert client.get("/api/authoring/work").get_json()["current_version_ref"] == p0["current_version_ref"]
     same = client.post("/api/authoring/facade/reattest", json={"rationale": "check"})
     assert same.status_code == 409 and same.get_json()["code"] == "ALREADY_ATTESTED"
+
+
+# ── Synthetic validation manuscript (Decision 4) ────────────────────────────
+
+
+@needs_compositor
+def test_validation_manuscript_attaches_every_content_class_as_editable(validation):
+    state = service.projection(validation, config=NO_TYPST)
+
+    roles = [u["semantic_role"] for u in state["units"]]
+    assert set(roles) == {"title", "author", "front_matter", "chapter_title", "section_heading", "body",
+                          "block_quote", "list", "footnote"}
+    assert not [u for u in state["units"] if u.get("locked")]
+    assert state["publication_assessment"]["status"] == "publishable"
+    assert state["readiness"]["write"]["ready"] and state["readiness"]["submit"]["ready"]
+
+
+@needs_compositor
+def test_an_edit_the_book_fonts_cannot_print_is_refused_before_approval(validation):
+    """Requires a Compositor with pinned-font glyph coverage (campaign Compositor 55e88cf)."""
+    state = service.projection(validation, config=NO_TYPST)
+    crate = _unit(state, "On the last crate")
+    proposal = _propose(validation, crate, state["current_version_ref"],
+                        crate["text"].replace("\u6f6e\u6c50", "\u6f6e\u6c50\u8868"), NO_TYPST)
+
+    assert proposal["validation_status"] == "refused"
+    assert [f["code"] for f in proposal["findings"]] == ["EDITORIAL_GLYPH_COVERAGE_MISSING"]
+    assert "\u8868 (U+8868)" in proposal["findings"][0]["message"]
+    assert "cannot print" in proposal["explained_findings"][0]["summary"]
+    assert service.projection(validation, config=NO_TYPST)["current_version_ref"] == state["current_version_ref"]
+
+
+@needs_typst
+def test_unicode_edits_reach_the_proof_in_the_pinned_font(validation):
+    import fitz
+
+    state = service.projection(validation, config=COMPOSITOR)
+    ferry = _unit(state, "The ferryman")
+    _p, first = _edit(validation, ferry, state["current_version_ref"],
+                      ferry["text"].replace("\u05d3\u05d5\u05d3", "\u05d3\u05d5\u05d3 \u05d1\u05df \u05d9\u05e9\u05d9"))
+    one = service.projection(validation, config=COMPOSITOR)
+    accent = _unit(one, "A decomposed accent")
+    _p, second = _edit(validation, accent, one["current_version_ref"],
+                       accent["text"].replace("e\u0301tude", "e\u0301tudes"))
+
+    assert first["outcome"]["proof"]["status"] == "verified"
+    assert second["outcome"]["proof"]["status"] == "verified"
+    final = service.projection(validation, config=COMPOSITOR)
+    data = service.proof_pdf(validation, final["proof_state"]["proof_id"])
+    text = " ".join(_pdf_text(data).split())
+    for unit in final["units"]:
+        assert unit["text"] in text, unit["text"]
+    assert "\x00" not in text
+    with fitz.open(stream=io.BytesIO(data), filetype="pdf") as pdf:
+        fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
+    assert fonts == {"SyntheticTestSerif-Regular"}, "no glyph may come from a font outside the pinned set"
+
+
+@needs_typst
+def test_backup_restores_unicode_history_with_byte_identical_proofs(validation, tmp_path):
+    state = service.projection(validation, config=COMPOSITOR)
+    ferry = _unit(state, "The ferryman")
+    _edit(validation, ferry, state["current_version_ref"],
+          ferry["text"].replace("דוד", "דוד בן ישי"))
+    crate = _unit(state, "On the last crate")
+    _propose(validation, crate, state["current_version_ref"],
+             crate["text"].replace("潮汐", "潮汐表"), NO_TYPST)
+    before = service.projection(validation, config=COMPOSITOR)
+    proofs = {p["id"]: service.proof_pdf(validation, p["id"]) for p in before["proofs"] if p["status"] == "verified"}
+    assert proofs
+
+    bundle = tmp_path / "bundle"
+    export_workspace_bundle(validation, bundle, generated_at=NOW, workspace_id="validation")
+    # Before restoring, the author can see that the manuscript and its history are in the bundle.
+    preview = preview_restore(tmp_path / "fresh" / "hermeneia.db", bundle)["publication"]
+    assert preview["label"] == "Synthetic validation manuscript"
+    assert (preview["accepted_versions"], preview["proposals"], preview["decisions"]) == (1, 2, 1)
+    assert preview["verified_proofs"] == len(proofs)
+    restored = tmp_path / "restored" / "hermeneia.db"
+    restore_workspace(restored, bundle)
+
+    after = service.projection(restored, config=COMPOSITOR)
+    assert _counts(restored) == _counts(validation)
+    for key in ("current_version_ref", "versions", "units", "proposals", "outcomes", "proof_state", "readiness"):
+        assert after[key] == before[key], key
+    assert {pid: service.proof_pdf(restored, pid) for pid in proofs} == proofs
+    assert service.verify_history(restored, config=COMPOSITOR)["current_version_ref"] == before["current_version_ref"]
+
+    # A bundle that has lost a proof it lists is refused whole, not restored without it.
+    manifest = json.loads((bundle / "manifest.json").read_text())
+    proof_file = next(f["path"] for f in manifest["files"] if f["path"].endswith(".pdf"))
+    (bundle / proof_file).unlink()
+    with pytest.raises(RestoreError, match="missing"):
+        restore_workspace(tmp_path / "partial" / "hermeneia.db", bundle)
+    assert not (tmp_path / "partial" / "hermeneia.db").exists()

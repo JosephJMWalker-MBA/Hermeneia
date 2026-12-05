@@ -525,6 +525,25 @@ def _refuse_occupied_target(conn: sqlite3.Connection, *, award_coverage: bool, o
         )
 
 
+def _publication_preview(publication: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The attached manuscript a bundle carries, in the terms an author checks before restoring."""
+    if publication is None:
+        return None
+    tables = publication["tables"]
+    work = tables["publication_works"][0]
+    return {
+        "label": work.get("label"),
+        "synthetic": bool(int(work.get("synthetic") or 0)),
+        "accepted_versions": sum(1 for row in tables["authoring_outcomes"] if row.get("status") == "accepted"),
+        "proposals": len(tables["authoring_proposals"]),
+        "decisions": len(tables["authoring_decisions"]),
+        "drafts": len(tables["authoring_drafts"]),
+        "verified_proofs": sum(1 for row in tables["authoring_proofs"] if row.get("status") == "verified"),
+        "lineage_events": len(tables[_PUBLICATION_EVENTS_TABLE]),
+        "files": len(publication["files"]),
+    }
+
+
 def preview_restore(db_path: str | Path, bundle_dir: str | Path) -> dict[str, Any]:
     """Report what a restore would create, without writing anything."""
     bundle = read_bundle(bundle_dir)
@@ -559,6 +578,7 @@ def preview_restore(db_path: str | Path, bundle_dir: str | Path) -> dict[str, An
         "target_empty": target_empty,
         "would_create": counts,
         "has_investigation": bundle["investigation"] is not None,
+        "publication": _publication_preview(bundle["publication"]),
         "coverage": bundle["coverage"],
     }
 

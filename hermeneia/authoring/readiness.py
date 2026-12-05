@@ -47,6 +47,10 @@ _SUMMARIES: dict[str, str] = {
     "EDITORIAL_JOB_TEXT_REVISION_CONTROL_CHARACTER": (
         "The edit contains an invisible control character."
     ),
+    "EDITORIAL_GLYPH_COVERAGE_MISSING": (
+        "This edit uses characters the book's fonts cannot print. The proof would substitute "
+        "another typeface or leave a blank box, so the edit cannot be accepted with these fonts."
+    ),
     "EDITORIAL_JOB_STALE_PARENT": (
         "The manuscript changed since this edit was written. Review it against the current "
         "version."

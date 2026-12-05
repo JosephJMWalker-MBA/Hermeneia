@@ -5149,16 +5149,31 @@ async function _wsImportPreview(file) {
       ['Governing question', d.has_investigation ? 'yes' : 'no'],
     ].map(([k, v]) => `<div class="ws-import-row"><span>${x(k)}</span><span>${x(String(v))}</span></div>`).join('');
     if (d.target_empty) {
-      body.innerHTML = `<div class="ws-import-note">This will restore the bundle into your current, empty workspace.</div>${rows}${_wsCoverageHtml(d.coverage)}`;
+      body.innerHTML = `<div class="ws-import-note">This will restore the bundle into your current, empty workspace.</div>${rows}${_wsPublicationHtml(d.publication)}${_wsCoverageHtml(d.coverage)}`;
       confirm.disabled = false;
     } else {
-      body.innerHTML = `<div class="ws-import-warn">Your current workspace already contains work. Importing is only available into a fresh workspace in this version — export and back up your current work first. Restore is disabled.</div>${rows}${_wsCoverageHtml(d.coverage)}`;
+      body.innerHTML = `<div class="ws-import-warn">Your current workspace already contains work. Importing is only available into a fresh workspace in this version — export and back up your current work first. Restore is disabled.</div>${rows}${_wsPublicationHtml(d.publication)}${_wsCoverageHtml(d.coverage)}`;
       confirm.disabled = true;
     }
   } catch (e) {
     body.innerHTML = `<div class="ws-import-warn">${x(e.message)}</div>`;
     confirm.disabled = true;
   }
+}
+// The attached manuscript a bundle carries, so an author can confirm the book is in it before restoring.
+function _wsPublicationHtml(p) {
+  if (!p) return '';
+  const rows = [
+    ['Manuscript', (p.label || 'Attached work') + (p.synthetic ? ' (synthetic)' : '')],
+    ['Accepted versions', p.accepted_versions],
+    ['Proposed revisions', p.proposals],
+    ['Revision decisions', p.decisions],
+    ['Saved drafts', p.drafts],
+    ['Verified proofs', p.verified_proofs],
+    ['Version restorations and re-verifications', p.lineage_events],
+    ['Publication files (each checked against its hash)', p.files],
+  ].map(([k, v]) => `<div class="ws-import-row"><span>${x(k)}</span><span>${x(String(v ?? 0))}</span></div>`).join('');
+  return `<div class="ws-import-note">This bundle carries an attached manuscript and its editorial history.</div>${rows}`;
 }
 // What a bundle does not carry (#252 coverage audit): shown before restore, never repaired by it.
 const _WS_SURFACE_LABELS = {
